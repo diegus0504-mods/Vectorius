@@ -69,7 +69,8 @@ vec4 history(vec2 uv) {
     vec2 p0 = (center - 1.0) / size;
     vec2 p3 = (center + 2.0) / size;
     vec2 p12 = (center + w2 / w12) / size;
-    vec4 sum = textureLod(HistorySampler, vec2(p12.x, p12.y), 0.0) * w12.x * w12.y;
+    vec4 middle = textureLod(HistorySampler, vec2(p12.x, p12.y), 0.0);
+    vec4 sum = middle * w12.x * w12.y;
     sum += textureLod(HistorySampler, vec2(p12.x, p0.y), 0.0) * w12.x * w0.y;
     sum += textureLod(HistorySampler, vec2(p0.x, p12.y), 0.0) * w0.x * w12.y;
     sum += textureLod(HistorySampler, vec2(p3.x, p12.y), 0.0) * w3.x * w12.y;
@@ -77,7 +78,7 @@ vec4 history(vec2 uv) {
     // The corners weigh next to nothing.
     sum /= w12.x * w12.y + w12.x * (w0.y + w3.y) + w12.y * (w0.x + w3.x);
     // The weight is no picture, and overshooting it would break the sum.
-    return vec4(max(sum.rgb, 0.0), textureLod(HistorySampler, uv, 0.0).a);
+    return vec4(max(sum.rgb, 0.0), middle.a);
 }
 
 void main() {
@@ -95,14 +96,9 @@ void main() {
     vec3 high = vec3(-1e9);
     vec3 darkest = vec3(1e9);
     vec3 brightest = vec3(0.0);
-    vec3 news = vec3(0.0);
-    float known = 0.0;
     float drift = 0.0;
     float noise = 0.0;
     float count = 0.0;
-    float nearest = -1.0;
-    float farthest = 2.0;
-    ivec2 front = base;
     // Narrow: what a wider one blurs, the frames that follow cannot bring back.
     vec3 across = float(base.x) + vec3(-0.5, 0.5, 1.5) - position.x;
     vec3 down = float(base.y) + vec3(-0.5, 0.5, 1.5) - position.y;
@@ -117,41 +113,60 @@ void main() {
             vec3 light = toLight(shown);
             sum += light * weight;
             weights += weight;
-            darkest = min(darkest, light);
-            brightest = max(brightest, light);
-            vec4 unexpected = texelFetch(ExpectedSampler, at, 0);
-            if (unexpected.a < NOTHING) {
-                news += unexpected.rgb * weight;
-                known += weight;
-                drift += unexpected.a;
-                noise += abs(unexpected.a);
+            darkest = min(darkest, shown);
+            brightest = max(brightest, shown);
+            float unexpected = texelFetch(ExpectedSampler, at, 0).a;
+            if (unexpected < NOTHING) {
+                drift += unexpected;
+                noise += abs(unexpected);
                 count += 1.0;
             }
             mean += color;
             square += color * color;
             low = min(low, color);
             high = max(high, color);
-            // The edge of what is in front moves with it, not with what is behind.
-            float depth = texelFetch(DepthSampler, at, 0).r;
-            farthest = min(farthest, depth);
-            if (depth > nearest) {
-                nearest = depth;
-                front = at;
-            }
         }
     }
+    // The four pixels around: left and right, above and below.
+    ivec2 corner = ivec2(floor(position - 0.5));
+    ivec2 from = clamp(corner, ivec2(0), last);
+    ivec2 to = clamp(corner + 1, ivec2(0), last);
+    vec4 depths = vec4(texelFetch(DepthSampler, from, 0).r, texelFetch(DepthSampler, ivec2(to.x, from.y), 0).r,
+        texelFetch(DepthSampler, ivec2(from.x, to.y), 0).r, texelFetch(DepthSampler, to, 0).r);
+    vec2 motion0 = texelFetch(VelocitySampler, from, 0).rg;
+    vec2 motion1 = texelFetch(VelocitySampler, ivec2(to.x, from.y), 0).rg;
+    vec2 motion2 = texelFetch(VelocitySampler, ivec2(from.x, to.y), 0).rg;
+    vec2 motion3 = texelFetch(VelocitySampler, to, 0).rg;
+    // The edge of what is in front moves with it, not with what is behind.
+    float nearest = max(max(depths.x, depths.y), max(depths.z, depths.w));
+    vec2 motion = depths.x == nearest ? motion0 : depths.y == nearest ? motion1 : depths.z == nearest ? motion2 : motion3;
     // How much of this very pixel of the screen some sample says something about.
     vec2 away = (vec2(base) + 0.5 - position) * ratio;
     float seen = exp(-1.2 * dot(away, away));
     vec3 current = sum / weights;
-    if (nearest - farthest < 0.1 * nearest) {
-        front = base;
-    }
-    vec2 before = texCoord + texelFetch(VelocitySampler, front, 0).rg;
+    vec2 before = texCoord + motion;
     if (Frame.z > 0.5 || any(lessThan(before, vec2(0.0))) || any(greaterThan(before, vec2(1.0)))) {
         result = vec4(current, seen);
         return;
     }
+
+    // What those four say. Next to something that moves another way, the ones of the other side say it about another place.
+    vec4 apartX = (vec4(motion0.x, motion1.x, motion2.x, motion3.x) - motion.x) * Sizes.z;
+    vec4 apartY = (vec4(motion0.y, motion1.y, motion2.y, motion3.y) - motion.y) * Sizes.w;
+    vec4 apart = apartX * apartX + apartY * apartY;
+    float others = clamp(max(max(apart.x, apart.y), max(apart.z, apart.w)) * 0.5 - 0.5, 0.0, 1.0);
+    vec4 news0 = texelFetch(ExpectedSampler, from, 0);
+    vec4 news1 = texelFetch(ExpectedSampler, ivec2(to.x, from.y), 0);
+    vec4 news2 = texelFetch(ExpectedSampler, ivec2(from.x, to.y), 0);
+    vec4 news3 = texelFetch(ExpectedSampler, to, 0);
+    vec2 off = vec2(corner) + 0.5 - position;
+    vec2 left = exp(-4.0 * off * off);
+    vec2 right = exp(-4.0 * (off + 1.0) * (off + 1.0));
+    vec4 weight = vec4(left.x, right.x, left.x, right.x) * vec4(left.y, left.y, right.y, right.y);
+    float total = dot(weight, vec4(1.0));
+    weight *= vec4(lessThan(apart, vec4(1.0))) * vec4(lessThan(vec4(news0.a, news1.a, news2.a, news3.a), vec4(NOTHING)));
+    float known = dot(weight, vec4(1.0));
+    vec3 news = news0.rgb * weight.x + news1.rgb * weight.y + news2.rgb * weight.z + news3.rgb * weight.w;
 
     vec4 past = history(before);
     vec3 old = toYCoCg(toScreen(past.rgb));
@@ -160,14 +175,30 @@ void main() {
     // Detail smaller than a pixel surprises both ways, but a shadow that came or left, always the same way.
     float together = abs(drift) / (noise + 1e-4);
     float strength = abs(drift) / max(count, 1.0);
-    float changed = smoothstep(0.6, 0.95, together) * smoothstep(1.0, 2.0, strength / (0.02 + 0.5 * spread.x));
-    float unseen = 1.0 - known / weights;
+    float changed = (1.0 - others) * smoothstep(0.75, 0.95, together) * smoothstep(1.0, 2.0, strength / (0.02 + 0.22 * spread.x));
+    if (changed > 0.0) {
+        // An edge that falls in another place between two pixels looks like that too, but not a bit further away.
+        float around = 0.0;
+        float size = 0.0;
+        float found = 0.0;
+        for (int i = 0; i < 9; i++) {
+            float unexpected = texelFetch(ExpectedSampler, clamp(base + 2 * (ivec2(i % 3, i / 3) - 1), ivec2(0), last), 0).a;
+            if (i != 4 && unexpected < NOTHING) {
+                around += unexpected;
+                size += abs(unexpected);
+                found += 1.0;
+            }
+        }
+        around *= sign(drift);
+        changed *= smoothstep(0.0, 0.4, around / (size + 1e-4)) * smoothstep(0.15, 0.3, around / (max(found, 1.0) * strength));
+    }
+    float unseen = 1.0 - known / total;
     float valid = (1.0 - unseen) * (1.0 - changed);
     vec3 slack = 0.2 * valid * (high - low) + 0.004;
     vec3 allowed = clamp(old, max(low, mean - spread) - slack, min(high, mean + spread) + slack);
     float speed = length((before - texCoord) * Sizes.zw);
     // A still picture holds detail that a single small frame does not show, and cutting it would make it flicker.
-    float trust = exp(-speed * 0.5) * smoothstep(1.0, 4.0, past.a);
+    float trust = exp(-speed * 0.5) * smoothstep(3.0, 8.0, past.a);
     float reactive = texelFetch(ReactiveSampler, base, 0).r;
     slack = 0.5 * (high - low) + 0.02;
     vec3 wide = clamp(old, low - slack, high + slack);
@@ -177,7 +208,7 @@ void main() {
     // Corrected a bit beyond what was seen, because moving the picture softens it, but with no halos.
     vec3 light = toLight(max(fromYCoCg(kept), 0.0));
     vec3 better = light + mix(1.7, 1.1, exp(-speed)) * news / max(known, 1e-4);
-    better = clamp(better, darkest * 0.9, brightest * 1.1 + 0.001);
+    better = clamp(better, toLight(darkest) * 0.9, toLight(brightest) * 1.1 + 0.001);
     // The correction is for the very middle of the pixel. The closer the sizes are, the better what was seen around it
     // already says what there is in the whole of it.
     float exact = mix(0.7, min(ratio.x - 0.6, 1.0), exp(-speed));
@@ -196,5 +227,6 @@ void main() {
     // Rounded here, because some cards cut what does not fit in the half floats of the history instead. Being fed
     // back every frame, that made the whole picture darker.
     mixed = uintBitsToFloat((floatBitsToUint(mixed) + 4096u) & 0xFFFFE000u);
-    result = vec4(mixed, min(amount + seen, limit));
+    // At the edge of what moves, the next frame may find there what is behind.
+    result = vec4(mixed, min(min(amount + seen, limit), mix(limit, 0.5, others)));
 }
