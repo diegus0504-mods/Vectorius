@@ -19,6 +19,8 @@ layout(std140) uniform VectoriusMiddle {
     vec4 Sizes;
     // xy: how far this frame was moved, in render pixels, z: NDC depth is 0..1
     vec4 Frame;
+    // z: interpolation factor in (0, 1)
+    vec4 Farther;
 };
 
 layout(location = 0) flat out vec4 moved;
@@ -38,16 +40,8 @@ void main() {
         }
     }
     vec2 uv = (vec2(at) + 0.5) / Sizes.zw;
-#ifdef BEFORE
-    // Nobody knows where what is hidden now went. The camera is known, and the rest goes on as it was going.
-    if (motion.a > 0.5) {
-        vec4 now = PreviousToCurrent * vec4(uv * 2.0 - 1.0, Frame.z > 0.5 ? motion.z : motion.z * 2.0 - 1.0, 1.0);
-        motion.xy = now.w > 0.0 ? uv - (now.xy / now.w * 0.5 + 0.5) : vec2(9.0);
-    }
-    vec2 middle = uv - motion.xy * 0.5;
-#else
-    vec2 middle = uv + motion.xy * 0.5;
-#endif
+    float tNow = 1.0 - Farther.z;
+    vec2 middle = uv + motion.xy * tNow;
     moved = vec4(motion.xyz, 1.0);
     gl_Position = vec4(middle * 2.0 - 1.0, Frame.z > 0.5 ? motion.z : motion.z * 2.0 - 1.0, 1.0);
     gl_PointSize = 1.0;

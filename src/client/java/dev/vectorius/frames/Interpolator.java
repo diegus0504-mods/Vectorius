@@ -12,7 +12,6 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import dev.vectorius.compat.FullscreenPass;
 import dev.vectorius.compat.MovedQuadsPass;
@@ -54,11 +53,10 @@ final class Interpolator implements Generator {
 			scatter(scatterPass, scatter, motion, motion.current(), width, height);
 			scatter(scatterBeforePass, previousScatter, motion, motion.previous(), width, height);
 			GpuSampler nearest = FrameMotion.nearest();
-			GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
 			try (RenderPass pass = middlePass.begin(middle.view())) {
 				pass.setUniform(FrameMotion.UNIFORMS, motion.uniforms());
-				pass.setUniform("ColorSampler", main.getColorTextureView(), linear);
-				pass.setUniform("PreviousColorSampler", previousPicture.view(), linear);
+				pass.setUniform("ColorSampler", main.getColorTextureView(), nearest);
+				pass.setUniform("PreviousColorSampler", previousPicture.view(), nearest);
 				pass.setUniform("MotionSampler", motion.current().view(), nearest);
 				pass.setUniform("PreviousMotionSampler", motion.previous().view(), nearest);
 				pass.setUniform("ScatterSampler", scatter.view(), nearest);

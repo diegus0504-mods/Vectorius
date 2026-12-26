@@ -133,7 +133,7 @@ final class FrameMotion implements AutoCloseable {
 				.putMat4f(levelToCurrent())
 				.putVec4(velocity.getWidth(0), velocity.getHeight(0), width, height)
 				.putVec4(jitter.x(), jitter.y(), RenderSystem.getDevice().getDeviceInfo().isZZeroToOne() ? 1 : 0, withEdges ? 1 : 0)
-				.putVec4(depthScale, depthOffset, 0, 0);
+				.putVec4(depthScale, depthOffset, 0.5F, 0);
 		}
 		GpuSampler nearest = nearest();
 		try (RenderPass pass = motionPass.begin(motion.view())) {
