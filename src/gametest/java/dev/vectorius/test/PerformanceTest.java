@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.CloudStatus;
+import net.minecraft.client.InactivityFpsLimit;
 import net.minecraft.world.entity.Entity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,6 +44,7 @@ public final class PerformanceTest implements FabricClientGameTest {
 		context.runOnClient(mc -> {
 			mc.options.enableVsync().set(false);
 			mc.options.framerateLimit().set(260);
+			mc.options.inactivityFpsLimit().set(InactivityFpsLimit.MINIMIZED);
 		});
 		try (TestSingleplayerContext world = context.worldBuilder().create()) {
 			var server = world.getServer();
