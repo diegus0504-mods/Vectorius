@@ -1,0 +1,68 @@
+# Builds the jars from this code and nothing else. A tag that starts with v also publishes them as a release.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # The compiler of this one is the one docs/dlss.md speaks of.
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Bridge to DLSS
+        shell: cmd
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse --branch v310.9.16 https://github.com/NVIDIA/DLSS "%RUNNER_TEMP%\dlss" || exit /b 1
+          git -C "%RUNNER_TEMP%\dlss" sparse-checkout set include lib/Windows_x86_64/x64 || exit /b 1
+          git clone -q --depth 1 --branch v1.4.309 https://github.com/KhronosGroup/Vulkan-Headers "%RUNNER_TEMP%\vulkan" || exit /b 1
+          mkdir src\dlss\resources\vectorius\dlss
+          call native\dlss\build.bat "%RUNNER_TEMP%\dlss" "%RUNNER_TEMP%\vulkan\include" src\dlss\resources\vectorius\dlss || exit /b 1
+          certutil -hashfile src\dlss\resources\vectorius\dlss\vectorius_dlss.dll SHA1
+      - name: Jars
+        shell: bash
+        run: |
+          ./gradlew --no-daemon --console=plain build
+          mkdir jars && cp versions/*/build/libs/vectorius-*.jar jars/
+          unzip -l jars/vectorius-*mc26.4.jar | grep -q vectorius_dlss.dll
+          cd jars && sha256sum *.jar | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jars
+          path: jars
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: jars
+          path: jars
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          (cd jars && sha256sum -c SHA256SUMS.txt)
+          gh release create "$TAG" jars/* --verify-tag --prerelease --title "Vectorius ${TAG#v} (beta)" --notes-file "docs/releases/${TAG#v}.md"
