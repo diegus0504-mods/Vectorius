@@ -12,6 +12,6 @@ native\dlss\build.bat C:\path\to\DLSS C:\path\to\Vulkan-Headers\include src\dlss
 gradlew build
 ```
 
-The build is reproducible: with the same version of the compiler, the result is the same file, byte by byte, as the one in the released jars. SHA-1 of the one in 0.1.0: `ade1f37a6f76bf47b9b495b84d0fa810715239b1`.
+The released jars are built [by GitHub](../.github/workflows/build.yml), bridge included. The build is reproducible: with exactly the same compiler, the result is the same file, byte by byte. The one in 0.1.0 was made with the compiler 19.44.35230 and its SHA-1 is `d974e85a4def3ab963d5758f9fc2ed2840b7d75a`.
 
 Without it, the jar is built all the same and DLSS shows up as not available.

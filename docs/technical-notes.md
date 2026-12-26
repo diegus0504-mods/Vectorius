@@ -162,6 +162,7 @@ Worst scene of the `effects` test in what moves: trees, waterfall, lava, campfir
 
 The normal scenes also pass with Continuity with [Faithful 64x](https://modrinth.com/resourcepack/faithful-64x), [Better Leaves](https://modrinth.com/resourcepack/better-leaves), [Fast Better Grass](https://modrinth.com/resourcepack/fast-better-grass), [Better Lanterns](https://modrinth.com/resourcepack/better-lanterns) and [Glowing Glints](https://modrinth.com/resourcepack/glowing-glints), and [Round Trees](https://modrinth.com/resourcepack/round-trees) and [Visual Armor Trims](https://modrinth.com/resourcepack/visual-armor-trims).
 
+- **[Ixeris](https://modrinth.com/mod/ixeris)** moves the whole rendering to another thread. Upscaling works with it on both loaders and both versions, and so do frame generation (Vectorius and XeSS, also when changing the window, the screen and the dimension) and LatencyFleX, on 26.4. The latency is the same with it as without it.
 - **AsyncParticles** draws its particles on the GPU, where there are no vertices to track. While Vectorius is active it is asked to use the normal path.
 - **Physics Mod** does not pass: its debris and bodies come out of its own engine and get the camera vector. They can leave a trail when moving.
 - **Particle Rain**: what fails are drops less than a pixel wide.

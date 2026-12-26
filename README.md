@@ -24,7 +24,7 @@ Modern upscalers need to know where every pixel was in the previous frame. Minec
 
 ## Installing it
 
-1. Put the jar for your version of Minecraft in the `mods` folder. On Fabric you also need [Fabric API](https://modrinth.com/mod/fabric-api).
+1. Download the jar for your version of Minecraft from [Releases](https://github.com/diegus0504-mods/Vectorius/releases) and put it in the `mods` folder. On Fabric you also need [Fabric API](https://modrinth.com/mod/fabric-api).
 2. Start the game. It comes turned on, in Quality.
 3. For FSR 4, FSR 3.1, XeSS or DLSS, press **F8**, open **Files of AMD, Intel and NVIDIA** and download the one you want.
 
