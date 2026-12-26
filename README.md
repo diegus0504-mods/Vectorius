@@ -88,9 +88,9 @@ How it works, all the measurements and how to run the tests are in the [technica
 
 ## Use of AI
 
-Most of the code, the texts and the logo of Vectorius were made with AI tools, directed by diegus0504, who also plays with it and decides what goes in.
+Most of the code, the texts and the logo of Vectorius were made with AI tools.
 
-It has not been published without checking. Automated tests open the real game and compare the motion of every pixel with the one it should have, on both versions of Minecraft and both loaders, with shader packs, mods and resource packs. The performance and the latency are measured in the game too, and it has been played with normally. The results, including what does not work well, are in the [technical notes](docs/technical-notes.md). The screenshots are real captures of the game.
+It has been tested a lot before publishing it. Automated tests open the real game and compare the motion of every pixel with the one it should have, on both versions of Minecraft and both loaders, with shader packs, mods and resource packs. The performance and the latency are measured in the game too, and it has been played with normally. The results, including what does not work well, are in the [technical notes](docs/technical-notes.md). The screenshots are real captures of the game.
 
 ## License
 
