@@ -20,7 +20,7 @@ Modern upscalers need to know where every pixel was in the previous frame. Minec
 - **Works with shader packs as they are.** No patches, and nothing made for one pack in particular. Tested with BSL, Complementary Reimagined and Unbound, Photon, Bliss, Solas, Rethinking Voxels and Eclipse.
 - **Works with other mods.** Sodium, Iris, Distant Horizons, and some 30 visual mods and 12 resource packs tested.
 - **Frame generation** that shows a picture between every two of the game.
-- **Lower latency**, with LatencyFleX on any card.
+- **Lower latency** on any card, with its own method or LatencyFleX.
 
 ## Installing it
 
@@ -60,7 +60,7 @@ At 4K, going from no upscaling to Quality already gives a good part of what ther
   <img src="docs/images/performance-light.svg" alt="FPS at 4K without upscaling, with FSR 4 in Quality and with the upscaler of Vectorius in Quality. Rethinking Voxels: 41, 63 and 71. Complementary Unbound: 131, 175 and 234. Bliss: 126, 161 and 194. Photon: 136, 165 and 199. BSL: 156, 170 and 192.">
 </picture>
 
-FSR 4 costs more than the upscaler of Vectorius. Which one looks better depends on the place: that of Vectorius is usually closer to the real picture where things are still or move with the camera, and FSR 4 around the animals and shadows that move on their own. Measured at the "Stand and look this way" sign of [Minecraft Benchmark v3](https://www.planetminecraft.com/project/minecraft-benchmark-v3/), a map with hundreds of animals and fires, converted to 26.4.
+FSR 4 costs more than the upscaler of Vectorius. Which one looks better depends on the place: that of Vectorius is usually closer to the real picture where things are still or move with the camera, and FSR 4 around the animals and shadows that move on their own. Measured at the "Stand and look this way" sign of [Minecraft Benchmark v3](https://www.planetminecraft.com/project/minecraft-benchmark-v3/), a map with hundreds of animals and fires, converted to 26.4, with version 0.1.0. Since then the upscaler of Vectorius has a better picture and takes about 0.2 ms more.
 
 - **It only helps if the graphics card is the limit.** If the processor is, or the game already runs at hundreds of FPS, there is little to gain and it can even be slower: without shaders, that same place went from 448 to 339 FPS with FSR 4.
 - **Some shaders cost the same at any resolution**, such as large shadow maps and voxels. F7 tells you when that is the problem.

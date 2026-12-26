@@ -51,6 +51,14 @@ This runs for every vertex of every object in every frame, so each object keeps 
 
 The GPU passes add up to 0.4 ms.
 
+Those figures are from 0.1.0. Since then the positions of all the objects go to the card in two uploads, one for this frame and one for the previous, instead of piece by piece, and passes with nothing to draw are skipped. Tracking 400 mobs went from 0.44 to 0.36 ms of the processor, with the same vectors byte by byte. What the passes take on the card at 4K, on 26.4 without shaders:
+
+| Scene | 0.1.0 | Now |
+|---|---|---|
+| Clouds | 0.35 ms | 0.30 ms |
+| Clouds and rain | 1.46 ms | 0.59 ms |
+| Screen full of water, in motion | 0.44 ms | 0.38 ms |
+
 An object that has just appeared has no possible vector. Circular shadows are excluded: what is seen there is the ground.
 
 Particles with less than 10% opacity are not tracked: the game does not show them, and some packs use them only to create others. Without this they left their vector on the ground.
@@ -61,7 +69,7 @@ The hand is tracked separately because it uses its own projection.
 
 ## Glass and water
 
-In a translucent pixel two things are seen that move differently and there is only room for one vector. Vectorius saves the depth before the translucents are drawn, computes the vector of the surface and that of the background, and in each pixel picks the one that best reproduces the picture of the previous frame (`select_velocity.fsh`). Vanilla's improved transparency mode is not tested.
+In a translucent pixel two things are seen that move differently and there is only room for one vector. Vectorius saves the depth before the translucents are drawn, computes the vector of the surface and that of the background, and in each pixel picks the one that best reproduces the picture of the previous frame (`reactive.fsh`, in the same pass that writes the reactive mask). Vanilla's improved transparency mode is not tested.
 
 ## Clouds, rain and snow
 
@@ -71,7 +79,7 @@ A resource pack can bring its own `core/clouds.vsh` and draw them higher or some
 
 If a mod replaces the game's clouds with others painted on the sky, like ImmersiveVFX, pictures are still compared, the same as with those of the shaders.
 
-Rain and snow are too thin and fast, and leave no depth: the vector is still that of the background and they are marked in the reactive mask (`reactive.fsh`), which says how much to distrust the previous frame in each pixel. Without shaders they are marked with their geometry and their texture. With shaders they are marked where the pack's own program draws them, even if it tilts them (see the next section), more or less strongly according to how much the color changes. While it rains, the pixels whose color does not appear nearby in the previous frame are marked too, to cover ripples and splashes. Bliss paints transparent rain fragments over almost the whole screen, so there the place is not exact and only the change of color decides.
+Rain and snow are too thin and fast, and leave no depth: the vector is still that of the background and they are marked in the reactive mask (`reactive.fsh`), which says how much to distrust the previous frame in each pixel. Without shaders they are marked with their geometry and their texture, and the card itself discards what is behind something, with a copy of the depth of the level (`weather_on_depth.fsh`). With shaders they are marked where the pack's own program draws them, even if it tilts them (see the next section), more or less strongly according to how much the color changes. While it rains, the pixels whose color does not appear nearby in the previous frame are marked too, to cover ripples and splashes. Bliss paints transparent rain fragments over almost the whole screen, so there the place is not exact and only the change of color decides.
 
 If it rains and the game does not draw its rain, because a mod or a pack has replaced it, the whole picture is compared too.
 
@@ -385,9 +393,10 @@ When the graphics card is the slow one, or with VSync, the game reads the mouse 
 
 | Mode | Where | What it does |
 |---|---|---|
-| Automatic (default) | all | [LatencyFleX](https://github.com/ishitatsuyuki/LatencyFleX) with VSync, [LatencyFleX 2](https://github.com/ishitatsuyuki/latencyflex2) without it |
-| LatencyFleX | any graphics card, OpenGL and Vulkan | Tatsuyuki Ishi's algorithm ported to Java (Apache 2.0, `licenses/LatencyFleX.txt`). The one that reduces the most; it costs 1–5% of FPS, and 8% above 1000 FPS |
-| LatencyFleX 2 | any graphics card, OpenGL and Vulkan | Its successor, which the author left in development. Reduces less and costs no FPS, but does not see the VSync queue |
+| Automatic (default) | all | The one of Vectorius |
+| Vectorius (`SyncPacer`) | any graphics card, OpenGL and Vulkan | With VSync it follows the refresh of the monitor (`RefreshClock`) and reads the mouse just in time for the next one; without it, it keeps the queue almost empty. It costs no FPS |
+| [LatencyFleX](https://github.com/ishitatsuyuki/LatencyFleX) | any graphics card, OpenGL and Vulkan | Tatsuyuki Ishi's algorithm ported to Java (Apache 2.0, `licenses/LatencyFleX.txt`). The one that reduces the most without VSync; it costs 1–5% of FPS, and 8% above 1000 FPS |
+| [LatencyFleX 2](https://github.com/ishitatsuyuki/latencyflex2) | any graphics card, OpenGL and Vulkan | Its successor, which the author left in development. Reduces less and costs no FPS, but does not see the VSync queue |
 | Anti-Lag 2 | compatible Radeon, Vulkan | `VK_AMD_anti_lag`, from AMD's driver |
 | Reflex | GeForce, Vulkan | `VK_NV_low_latency2`, from NVIDIA's driver. **Untested on any NVIDIA**; Automatic does not use it |
 
@@ -402,6 +411,17 @@ What was measured (`-Platency`, RX 9070 XT, 144 Hz monitor, 4K without upscaling
 | 26.4 Unbound at 1080p with VSync | 12.2 | – | 5.4 | 12.2 |
 | 26.3 Vulkan without shaders, with VSync (two runs) | 12.9–13.1 | 12.8 | 2.7–3.8 | 13.1 |
 
+The mode of Vectorius came later and was measured apart, with Unbound on 26.4 (latency · FPS · how uneven the frames are, the mean difference between one and the next):
+
+| | Off | Vectorius | LatencyFleX |
+|---|---|---|---|
+| 4K | 9.4 ms · 201 · 0.09 ms | 7.6 ms · 201 · 0.07 ms | 6.9 ms · 196 · 0.30 ms |
+| 4K with VSync | 12.2 ms · 144 · 0.17 ms | 7.0 ms · 144 · 0.26 ms | 7.8 ms · 144 · 0.56 ms |
+| 1080p with VSync | 12.2 ms · 144 · 0.11 ms | 3.4 ms · 144 · 0.87 ms | 5.3 ms · 143 · 0.65 ms |
+
+It has only been tested on a 144 Hz monitor, without variable refresh rate and on Windows.
+
+- **The clock of the card**: Vulkan has a function to compare it with that of the processor, and AMD's driver can answer with an error of several milliseconds, always the same (6 ms on the development machine after some time on). Version 0.1.0 trusted it: without VSync, the automatic mode then waited too much and the FPS were halved (105 instead of 201). Now that error is measured on starting, by sending the card something that does nothing (`FrameClock`), and again if a frame seems to finish before it was sent or after now.
 - With an FPS limit that the graphics card meets with room to spare there is no queue, and no mode changes anything. Nor with BSL and FSR 4 in Performance (3.5 ms at 1440p, about 500 FPS).
 - **Anti-Lag 2 is not the automatic one**: it does not improve on LatencyFleX 2 and, in one of the tests, the graphics card stopped responding and the game crashed right when changing from Anti-Lag 2 to another mode. Since then it waits for the graphics card to finish before turning it off, and it has not happened again in about 40 changes; but it did not happen again either in another 30 without that fix, so the cause is not proven.
 - **XeLL** (Intel) only works together with XeSS frame generation, which requires it: while that is on it replaces the chosen mode. On its own it is not available: it only exists for DirectX 12.
@@ -426,16 +446,16 @@ It shows another picture between every two of the game (`frames`). You choose wh
 **Vectorius's own picture** (`frames/Interpolator`)
 1. `frame_motion` puts together the vector and depth of each pixel of the screen, and dilates by one pixel what is in front, so that smoothed edges travel with their object. The hand, which without shaders is drawn after upscaling, is added separately (`object_motion`, `frame_hand`).
 2. `frame_scatter` places each thing halfway, with a depth test: one point for every four pixels. It is done from this frame and from the previous one; what this one hides carries on as it was going, and what is still is repositioned with the camera.
-3. `frame_middle` finds for each pixel what really passes through there, checking it at full size, and blends the two frames, or uses only one where the other had it hidden or off screen.
+3. `frame_middle` finds for each pixel what really passes through there, checking it at full size, and blends the two frames in linear light, or uses only one where the other had it hidden or off screen.
 4. The interface is drawn again over the generated picture (`GuiRendererMixin`), so it is not distorted and leaves no trail.
 
-**Showing it on time** (`frames/Presenter`, `frames/Pacing`): the game leaves each frame and its generated one in its own images and carries on. A separate thread waits for the graphics card to finish, shows the generated one and, half a frame later, the game's one. It does this through the card's compute queue: through the graphics queue it would have to wait for the next one to be drawn. If the game alone already reaches the Hz of the screen, it generates nothing; and if it is the screen that holds things back, the game starts each frame later so that it does not age in the queue.
+**Showing it on time** (`frames/Presenter`, `frames/Pacing`): the game leaves each frame and its generated one in its own images and carries on. A separate thread waits for the graphics card to finish, shows the generated one and, half a frame later, the game's one. It does this through the card's compute queue: through the graphics queue it would have to wait for the next one to be drawn. If the game alone already reaches the Hz of the screen, it generates nothing; and if it is the screen that holds things back, the game starts each frame later so that it does not age in the queue. After a slow stretch it takes up to 2 or 3 seconds to stop holding the game: letting go sooner made frames age when it is the screen that is slow.
 
 Quality: the game also draws the intermediate moment, and that is the reference (`-Pmiddle` and `tools/middle.py`, 1920×1080, FLIP ×1000, lower is better). "Nothing" is carrying on seeing the previous frame.
 
 | | Still | Walking | Turning | Pitching | Mobs crossing | Running and turning |
 |---|---|---|---|---|---|---|
-| Vanilla without upscaling: generated / nothing | 0 / 0 | 31 / 146 | 28 / 166 | 34 / 182 | 2 / 11 | 37 / 204 |
+| Vanilla without upscaling: generated / nothing | 0 / 0 | 28 / 146 | 26 / 166 | 31 / 182 | 2 / 11 | 34 / 204 |
 | Vanilla with FSR 4 Quality | 11 / 7 | 28 / 142 | 27 / 163 | 27 / 176 | 13 / 17 | 34 / 200 |
 | BSL with FSR 4 Quality | 14 / 11 | 40 / 153 | 37 / 182 | 38 / 209 | 22 / 24 | 47 / 237 |
 | Rethinking Voxels Ultra, natural world, FSR 4 Quality | 16 / 12 | 28 / 72 | 24 / 94 | 24 / 131 | 22 / 26 | 35 / 138 |
@@ -447,10 +467,12 @@ The four, in vanilla (1920×1080, same shots and measure), and what each one cos
 | | Walking | Turning | Pitching | Mobs crossing | Running and turning | Game FPS / shown | Generating |
 |---|---|---|---|---|---|---|---|
 | Nothing | 146 | 166 | 182 | 11 | 204 | 750 / 750 | – |
-| Vectorius | 31 | 28 | 34 | 2.4 | 37 | 423 / 846 | 0.38 ms |
+| Vectorius | 28 | 26 | 31 | 2.3 | 34 | 506 / 1012 | 0.41 ms |
 | FSR 3.1.6 | 34 | 31 | 37 | 2.6 | 38 | 307 / 613 | 1.18 ms |
-| FSR 4.0.2 | 33 | 31 | 38 | 3.5 | 39 | 309 / 618 | 1.12 ms |
+| FSR 4.0.2 | 33 | 31 | 38 | 3.5 | 39 | 373 / 746 | 1.16 ms |
 | XeSS | 35 | 33 | 42 | 2.8 | 40 | 161–181 / 322–361 | about 4 ms, estimated |
+
+The speeds of Vectorius and FSR 4 are with the way of showing frames that came after 0.1.0, which waits less; that of FSR 3.1 is from before. The rows of the first table with FSR 4 as upscaler are from before too: with Bliss, the change in the picture was not noticeable there.
 
 At 4K with BSL, generating with FSR 4 costs 2.1 ms: AMD publishes 2.2 for this graphics card.
 
@@ -474,7 +496,7 @@ Limits:
 - It needs a graphics card with a compute queue that can present. It is not tested on NVIDIA or on Intel.
 - What has no vector is seen half in both places: moving shadows, reflections, new particles.
 - What another mod draws outside the game's interface and after it only appears in the game's frames, and would flicker.
-- With VSync it stays at half the Hz of the screen, even if the graphics card can do more; latency stays at about 11 ms, as without generating.
+- With VSync the game stays at half the Hz of the screen, even if the graphics card can do more, and the generated ones fill it: 71 FPS and 143 shown at 144 Hz (in 0.1.0 it got stuck at 45 and 89). Latency until it is shown is 8 to 12 ms.
 
 ## Comparison with other mods
 

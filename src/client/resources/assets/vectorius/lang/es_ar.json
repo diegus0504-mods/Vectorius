@@ -86,7 +86,7 @@
 	"options.vectorius.latency.reflex": "Reflex",
 	"options.vectorius.latency.reflex.tooltip": "De NVIDIA, dentro de su driver. Solo para las GeForce, con Vulkan. Aún sin probar.",
 	"options.vectorius.latency.latencyflex": "LatencyFleX",
-	"options.vectorius.latency.latencyflex.tooltip": "Funciona en cualquier tarjeta, con OpenGL y con Vulkan. La que más reduce, sobre todo con VSync, a cambio de algunos FPS.",
+	"options.vectorius.latency.latencyflex.tooltip": "Funciona en cualquier tarjeta, con OpenGL y con Vulkan. La que más reduce sin VSync, a cambio de algunos FPS.",
 	"options.vectorius.latency.latencyflex2": "LatencyFleX 2",
 	"options.vectorius.latency.latencyflex2.tooltip": "Funciona en cualquier tarjeta, con OpenGL y con Vulkan. Reduce menos, pero no quita FPS.",
 	"vectorius.panel.frames": "Se ven %s FPS con los generados por %s (%s ms cada uno)",
