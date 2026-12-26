@@ -219,7 +219,7 @@ Those that do not work on the computer show as "not available here"; if chosen, 
 | `nvngx_dlssg.dll` (generation, DLSS SDK 310.9.16) | [NVIDIA/DLSS](https://github.com/NVIDIA/DLSS/blob/v310.9.16/lib/Windows_x86_64/rel/nvngx_dlssg.dll) |
 
 - **DLSS**: NVIDIA only provides its interface for linking against it, so `native/dlss` turns it into functions that Java can call (`build.bat`). That bridge (`src/dlss`) carries NVIDIA code inside, which its license allows to be distributed already compiled as part of an application, but not on its own. It goes in the 26.4 jar, but not in the repository ([dlss.md](dlss.md)); it is only loaded with an NVIDIA graphics card. The DLSS library itself does not go in: the player downloads it.
-- **Sharpness** (`Sharpening`): the FSR 1 filter (RCAS), the same one for all. It comes at 50%.
+- **Sharpness** (`Sharpening`): the FSR 1 filter (RCAS), the same one for all. It comes at 50%. The picture of the Vectorius upscaler is already sharp, so its strength is also multiplied by the square of the setting: at 50% it is a quarter of that of the others, and at 100% the same.
 - **Starting over** (`Upscaler.startOver`): when the Vectorius settings, the video settings, the shader, the resource packs or the dimension change, everything accumulated is thrown away. It also starts over, in `CameraHistory`, when the camera suddenly advances more than 2 blocks in one frame and more than triple what it did in the previous one (teleport, respawn, switch to third person), or more than 32 in any case; flying fast accelerates little by little and does not count. Iris also kept the full-size depth if the shader was loaded outside drawing, and the world disappeared (`RenderTargetsMixin`).
 
 A pack that calls its TAA something else will have two filters at once and will look blurry: it has to be turned off by hand.
@@ -274,7 +274,7 @@ The reference is the sum in linear light of 16 pictures of the game shifted by a
 | FSR 4 | 2.2 / 2.5 · 35.3 dB | 2.3 / 2.9 · 33.1 dB | 2.6 / 3.2 · 32.4 dB | 3.0 / 3.6 · 31.9 dB | 4.7 / 5.4 · 29.6 dB |
 | FSR 3.1 | 2.8 / 2.6 · 34.5 dB | 3.6 / 3.1 · 32.4 dB | 4.0 / 3.6 · 31.7 dB | 4.5 / 4.2 · 31.0 dB | 6.0 / 6.3 · 28.2 dB |
 | XeSS | 2.4 / 2.9 · 34.3 dB | 2.5 / 3.4 · 32.4 dB | 2.7 / 3.8 · 31.7 dB | 3.1 / 4.4 · 30.9 dB | 4.8 / 5.8 · 29.2 dB |
-| Vectorius | 2.2 / 2.5 · 34.2 dB | 2.1 / 3.0 · 32.3 dB | 2.4 / 3.4 · 31.5 dB | 3.0 / 4.2 · 30.8 dB | 4.9 / 6.8 · 28.6 dB |
+| Vectorius | 1.3 / 2.1 · 34.7 dB | 1.7 / 2.5 · 32.3 dB | 1.9 / 2.8 · 31.8 dB | 2.3 / 3.2 · 31.3 dB | 3.5 / 4.6 · 29.6 dB |
 | FSR 1 | 3.6 / 3.6 · 30.3 dB | 4.3 / 4.3 · 29.2 dB | 4.8 / 4.8 · 28.5 dB | 5.6 / 5.6 · 27.9 dB | 8.0 / 8.0 · 25.6 dB |
 
 **Vanilla, night with lights and lava** (no upscaling: 1.5 / 1.5 · 40.2 dB)
@@ -294,12 +294,37 @@ The reference is the sum in linear light of 16 pictures of the game shifted by a
 | FSR 4 | 1.7 / 1.9 · 37.3 dB | 1.8 / 2.2 · 35.3 dB | 2.0 / 2.5 · 34.8 dB | 2.4 / 2.9 · 34.0 dB | 3.7 / 4.3 · 31.7 dB |
 | FSR 3.1 | 2.4 / 2.1 · 36.7 dB | 3.0 / 2.5 · 34.7 dB | 3.3 / 2.9 · 33.9 dB | 3.8 / 3.4 · 33.2 dB | 4.7 / 4.9 · 31.0 dB |
 | XeSS | 1.7 / 2.1 · 36.5 dB | 1.8 / 2.5 · 34.9 dB | 2.0 / 2.8 · 34.3 dB | 2.3 / 3.2 · 33.5 dB | 3.3 / 4.3 · 31.9 dB |
-| Vectorius | 1.9 / 2.1 · 36.2 dB | 1.9 / 2.6 · 34.4 dB | 2.2 / 2.9 · 33.8 dB | 2.5 / 3.4 · 33.1 dB | 3.8 / 5.1 · 31.4 dB |
+| Vectorius | 1.1 / 1.8 · 36.9 dB | 1.5 / 2.3 · 34.8 dB | 1.7 / 2.6 · 34.2 dB | 2.1 / 2.9 · 33.5 dB | 3.1 / 4.1 · 31.9 dB |
 | FSR 1 | 2.8 / 2.8 · 32.3 dB | 3.2 / 3.2 · 31.7 dB | 3.5 / 3.5 · 31.3 dB | 4.0 / 4.0 · 30.7 dB | 5.9 / 5.9 · 29.1 dB |
 
-With the camera still and mobs crossing in front of it, in Quality (day / night / normal world, in dB): FSR 4 37.2 / 43.1 / 38.8, XeSS 35.8 / 43.1 / 37.4, Vectorius 35.4 / 39.4 / 36.8 and FSR 3.1 35.1 / 41.7 / 37.4.
+The rows of Vectorius by day and in the normal world are those of its upscaler since it corrects its picture (see "The upscaler of Vectorius"), measured later with FSR 4 as control: 2.3 / 2.9 and 1.9 / 2.4 in Quality. The night row is still the old one, because that scene no longer measures the same: in the new session FSR 4 gave 1.8 / 2.5 · 35.2 dB in Quality and 2.4 / 3.2 · 33.5 dB in Performance, and Vectorius 1.5 / 2.3 · 34.9 dB and 2.1 / 3.0 · 33.3 dB.
+
+With the camera still and mobs crossing in front of it, in Quality (day / night / normal world, in dB), before that change: FSR 4 37.2 / 43.1 / 38.8, XeSS 35.8 / 43.1 / 37.4, Vectorius 35.4 / 39.4 / 36.8 and FSR 3.1 35.1 / 41.7 / 37.4.
 
 The built scene exaggerates the errors against the sky, because it has a wall of ladders in front; that is why a normal world is measured too.
+
+**The upscaler of Vectorius** (`BuiltInUpscaler`)
+
+1. `temporal_expected`, at the size of the small picture: what each pixel just drawn says that the picture so far did not, that is, its light minus the one that was expected in that very spot. If the depth of the last frame says that something was hiding it, nothing was expected.
+2. `temporal_upscale`, at the size of the screen: brings the picture so far to its new place and adds those corrections, instead of blending in the pixels themselves, which blurs.
+3. `temporal_present`: to the numbers of the screen.
+
+- **Change or detail**: detail smaller than a pixel surprises both ways from one pixel to the next, but a shadow or a light that changed surprises all of them the same way. That is how what was left behind is thrown away without throwing away detail. Changes too small to be thrown away only shorten the memory.
+- **Half floats**: the RX 9070 XT cuts what does not fit in them instead of rounding it. In a picture that is fed back every frame, that made it up to half a step of 255 darker, so the shader rounds by itself.
+- **Light curve**: the powers of sRGB are replaced by a cubic, and the way back is made exact with two steps of Newton. With only an approximate way back the picture drifts.
+
+Error without sharpness in Quality, still / walking / turning / mobs crossing (0 to 100, one run each; the old one from the same scene in another run):
+
+| | Before | Now | FSR 4 |
+|---|---|---|---|
+| Vanilla, daytime | 2.5 / 3.9 / 3.1 / 3.8 | 1.7 / 2.8 / 2.4 / 2.0 | 2.6 / 3.2 / 3.1 / 2.8 |
+| BSL | 4.0 / 4.8 / 4.4 / 7.0 | 2.9 / 4.2 / 4.0 / 3.8 | 3.8 / 4.4 / 4.2 / 4.4 |
+| Complementary Reimagined | 4.1 / 5.1 / 4.7 / 5.7 | 3.2 / 4.6 / 4.3 / 3.9 | 4.1 / 4.8 / 4.6 / 4.6 |
+| Photon | 7.3 / 8.3 / 8.0 / 10.1 | 6.8 / 8.1 / 7.8 / 8.5 | 7.3 / 8.2 / 7.9 / 8.6 |
+
+In dB, which only counts how far each number is, FSR 4 is still ahead: by 0 to 1.1 with the camera still, 0.4 to 1.1 in motion and 0.4 to 1.5 with mobs crossing. The old figures of Reimagined and Photon were worked out from the same frames outside the game.
+
+Tried and left out: more exact interpolation of the past, which makes edges ring; averaging longer in motion, which blurs; lowering the correction where it looks like noise; reading five pixels instead of nine, which is 15% cheaper but loses 0.7 dB; and allowing for the camera moving away when looking for what was hidden, which changes nothing worth it.
 
 **The pack's antialiasing against ours at native size** (`-Pways=taa`; error still / in motion; all without the pack's vignette, with `-PshaderOptions=VIGNETTE=false` or `VIGNETTE_R=false`)
 
@@ -314,7 +339,7 @@ The built scene exaggerates the errors against the sky, because it has a wall of
 | Rethinking Voxels | 8.1 / 6.1 | 6.8 / 6.4 | 4.4 / 5.1 | 5.2 / 5.1 | 4.2 / 5.3 | 4.6 / 4.7 | 4.5 / 5.9 |
 
 - **Without shaders** the game has no antialiasing, and at native size all the temporal ones match or improve it almost always. In Quality, with 44% of the pixels, FSR 4, XeSS and Vectorius are more faithful with the camera still and somewhat less in motion. Overall, FSR 4 is the best by day and in a normal world, and XeSS is a little ahead at night.
-- **With shaders** XeSS Native beats the antialiasing of the seven packs, still and in motion, and Vectorius does too, although in Bliss it ties in motion. FSR 4 beats all of them except in Solas in motion, where it comes out equal. FSR 3.1 wins in motion in six, but still it loses in BSL, Bliss and Solas. Between FSR 4, XeSS and Vectorius there are a few tenths, and the order changes with the pack. With mobs crossing in front Vectorius does fall behind: in BSL, 5.8 against 3.5 for FSR 4 and 3.0 for XeSS.
+- **With shaders** XeSS Native beats the antialiasing of the seven packs, still and in motion, and Vectorius does too, although in Bliss it ties in motion. FSR 4 beats all of them except in Solas in motion, where it comes out equal. FSR 3.1 wins in motion in six, but still it loses in BSL, Bliss and Solas. Between FSR 4, XeSS and Vectorius there are a few tenths, and the order changes with the pack. These figures of Vectorius are from before it corrected its picture; since then, at native size and without sharpness, BSL gives 2.2 / 3.1 (3.0 / 3.3 FSR 4) and, with mobs crossing in front, 2.9 instead of 5.5 (3.4 FSR 4).
 - **Lights**: in Quality, the brightness of the brightest 2% of the picture stays between 98 and 100% of the real one.
 - **Linear light** (`LinearLight`): AMD and Intel ask for the picture as light and not as the numbers of the screen (sRGB), which when mixed darken thin things against the sky. Converting it lowered the error in Quality and in motion from 3.9 to 3.1 in FSR 3.1, from 3.9 to 3.4 in XeSS and from 4.3 to 3.0 in Vectorius.
 - **FSR 4 exposure** (`FsrUpscaler`): it blends frames by their logarithm, and with the exposure it computes by itself it darkened thin things against light ones, the more the stiller the camera. With a fixed exposure of 0.01 the error in Quality, by day, dropped from 4.5 / 3.6 to 2.3 / 2.9. Pre-exposure alone does not work at all sizes: in Native and in Performance the automatic one cancels it. With 0.03 it flickers somewhat less and measures up to 1 dB more in motion in the low qualities, in exchange for more error with the camera still. To FSR 3.1 it makes almost no difference.
@@ -331,7 +356,7 @@ The built scene exaggerates the errors against the sky, because it has a wall of
 - **Signs** (`-Pways=signs`): inverting only the X or only the Y of the jitter worsens the edges in all of them, and without vectors the error in motion is multiplied by between 1.4 (FSR 4) and 5.
 - **Teleports** (`-Pways=jump`): after jumping 20 blocks, the first XeSS frame went from an error of 10.9 to 4.9 and that of Vectorius from 13.1 to 4.7 by starting over (measured before moving to linear light, like the signs).
 
-In Quality at 4K they add 1.7 ms per frame (FSR 4), 1.4 (XeSS), 0.7 (FSR 3.1), 0.3 (Vectorius) and almost nothing (FSR 1). Linear light accounts for about 0.2 ms of that.
+In Quality at 4K they add 1.7 ms per frame (FSR 4), 1.4 (XeSS), 0.7 (FSR 3.1), 0.5 (Vectorius) and almost nothing (FSR 1). Linear light accounts for about 0.2 ms of that.
 
 Eclipse at 1440p in a normal world: 5.1 ms without upscaling, 3.9 with FSR 4 in Quality and 3.3 in Performance. With 3D grass, 6.9, 5.6 and 4.8; tracking the blades adds no noticeable cost.
 
@@ -341,7 +366,7 @@ FSR 4 costs around 1.7 ms at 4K and 0.3 ms at 1080p. If the frame already takes 
 
 Limits:
 
-- **Moving shadows**: the still ground under a shadow carries the vector of the ground, as in any game, and it is the upscaler that has to notice the change of light. With the sun at about 50 times its speed (`-Pshadows`) the picture ends up 38–39 dB from the settled one in Reimagined, and 41 without upscaling: the edge of the shadow drags a little. Marking those changes in the reactive mask made everything else worse by 2–4 dB.
+- **Moving shadows**: the still ground under a shadow carries the vector of the ground, as in any game, and it is the upscaler that has to notice the change of light. With the sun at about 50 times its speed (`-Pshadows`) the picture ends up 38–39 dB from the settled one in Reimagined, and 41 without upscaling: the edge of the shadow drags a little. Marking those changes in the reactive mask made everything else worse by 2–4 dB. The upscaler of Vectorius drags them more since it corrects its picture, because it remembers for longer: 37.2 and 37.8 dB in two runs, against 39.0 in both before.
 - **Fog**: it carries no vectors of its own; it is seen with those of what is behind.
 - **Before bloom**: AMD recommends upscaling before bloom and tonemapping. With shaders that happens inside each pack, so it is done afterwards.
 - Iris's color space is only tested in sRGB.
