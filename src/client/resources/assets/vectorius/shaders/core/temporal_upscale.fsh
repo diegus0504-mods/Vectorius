@@ -178,7 +178,10 @@ void main() {
     vec3 light = toLight(max(fromYCoCg(kept), 0.0));
     vec3 better = light + mix(1.7, 1.1, exp(-speed)) * news / max(known, 1e-4);
     better = clamp(better, darkest * 0.9, brightest * 1.1 + 0.001);
-    current = mix(current, better, (1.0 - reactive) * (1.0 - wrong) * (1.0 - unseen));
+    // The correction is for the very middle of the pixel. The closer the sizes are, the better what was seen around it
+    // already says what there is in the whole of it.
+    float exact = mix(0.7, min(ratio.x - 0.6, 1.0), exp(-speed));
+    current = mix(current, better, exact * (1.0 - reactive) * (1.0 - wrong) * (1.0 - unseen));
 
     float amount = past.a * valid * (1.0 - reactive) * (1.0 - 0.8 * wrong);
     float limit = mix(28.0, 3.0, clamp(speed * 0.25, 0.0, 1.0));
