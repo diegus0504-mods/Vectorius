@@ -173,11 +173,18 @@ public final class UpscaleTest implements FabricClientGameTest {
 					}
 				}
 				FrameTimer.Bucket bucket = new FrameTimer.Bucket();
-				context.runOnClient(mc -> FixedCost.setOn(SPEED));
+				context.runOnClient(mc -> {
+					FixedCost.setOn(SPEED);
+					Vectorius.upscaler().timer().setOn(SPEED);
+				});
 				context.runOnClient(mc -> FrameTimer.record(bucket));
 				context.waitTicks(SPEED ? 60 : 20);
 				context.runOnClient(mc -> FrameTimer.record(null));
 				double[] fixed = context.computeOnClient(mc -> new double[] {FixedCost.all().milliseconds(), FixedCost.light().milliseconds()});
+				double upscaling = context.computeOnClient(mc -> Vectorius.upscaler().timer().milliseconds());
+				if (upscaling > 0) {
+					LOG.info(String.format(Locale.ROOT, "RESULT %s: upscaling takes the card %.3f ms", way.name, upscaling));
+				}
 				if (fixed[0] > 0) {
 					LOG.info(String.format(Locale.ROOT, "RESULT %s: the pack takes %.2f ms at sizes of its own, %.2f of them calculating", way.name, fixed[0], fixed[1]));
 				}
