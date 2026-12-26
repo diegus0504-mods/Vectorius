@@ -10,5 +10,5 @@ package dev.vectorius.latency;
 
 /** Ways of not reading the mouse earlier than the card needs it. */
 public enum LatencyMode {
-	OFF, AUTO, ANTI_LAG, REFLEX, LATENCYFLEX, LATENCYFLEX2
+	OFF, AUTO, BUILT_IN, ANTI_LAG, REFLEX, LATENCYFLEX, LATENCYFLEX2
 }

@@ -19,6 +19,7 @@ import org.lwjgl.vulkan.VkPresentInfoKHR;
 import org.lwjgl.vulkan.VkQueue;
 import org.lwjgl.vulkan.VkSwapchainCreateInfoKHR;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -27,6 +28,23 @@ import java.nio.LongBuffer;
 
 @Mixin(VulkanGpuSurface.class)
 abstract class VulkanGpuSurfaceMixin {
+	@Unique
+	private long vectorius$acquireStart;
+
+	@Inject(method = "acquireNextTexture", at = @At("HEAD"))
+	private void vectorius$beforeAcquire(CallbackInfo ci) {
+		vectorius$acquireStart = System.nanoTime();
+	}
+
+	@Inject(method = "acquireNextTexture", at = @At("RETURN"))
+	private void vectorius$afterAcquire(CallbackInfo ci) {
+		if (vectorius$acquireStart != 0) {
+			long now = System.nanoTime();
+			Vectorius.latency().acquired(now - vectorius$acquireStart, now);
+			vectorius$acquireStart = 0;
+		}
+	}
+
 	@WrapOperation(method = "present", at = @At(value = "INVOKE", remap = false,
 		target = "Lorg/lwjgl/vulkan/KHRSwapchain;vkQueuePresentKHR(Lorg/lwjgl/vulkan/VkQueue;Lorg/lwjgl/vulkan/VkPresentInfoKHR;)I"))
 	private int vectorius$present(VkQueue queue, VkPresentInfoKHR info, Operation<Integer> original) {

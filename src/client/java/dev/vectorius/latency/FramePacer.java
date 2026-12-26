@@ -27,4 +27,8 @@ interface FramePacer {
 	 * @param done      when the card was done with it
 	 */
 	void end(long frame, long submitted, long done);
+
+	/** Time spent blocked waiting for a swapchain image in the current frame, in nanoseconds. */
+	default void acquired(long waitNanos) {
+	}
 }

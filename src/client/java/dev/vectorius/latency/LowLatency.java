@@ -11,7 +11,6 @@ package dev.vectorius.latency;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import dev.vectorius.Vectorius;
 import dev.vectorius.upscale.VulkanScaler;
-import net.minecraft.client.Minecraft;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VkSwapchainCreateInfoKHR;
@@ -39,6 +38,7 @@ public final class LowLatency {
 
 	private final Sleeper sleeper = new Sleeper();
 	private final FrameClock clock = new FrameClock();
+	private final RefreshClock refresh = new RefreshClock();
 	private LatencyMode running = LatencyMode.OFF;
 	private @Nullable FramePacer pacer;
 	private @Nullable VendorPacer vendor;
@@ -55,13 +55,9 @@ public final class LowLatency {
 		clock.close();
 	}
 
-	/**
-	 * What {@link LatencyMode#AUTO} means now, or the same mode. The second LatencyFleX costs no frames, but does not see
-	 * those that wait for the screen; the first one does, and with vertical synchronisation there are frames to spare.
-	 */
+	/** What {@link LatencyMode#AUTO} means now, or the same mode. */
 	public static LatencyMode resolve(LatencyMode mode) {
-		return mode != LatencyMode.AUTO ? mode
-			: Minecraft.getInstance().options.enableVsync().get() ? LatencyMode.LATENCYFLEX : LatencyMode.LATENCYFLEX2;
+		return mode != LatencyMode.AUTO ? mode : LatencyMode.BUILT_IN;
 	}
 
 	public static boolean isAvailable(LatencyMode mode) {
@@ -69,7 +65,7 @@ public final class LowLatency {
 		return switch (mode) {
 			case ANTI_LAG -> device != null && AntiLag.isSupported(device.vkDevice());
 			case REFLEX -> device != null && Reflex.isSupported(device.vkDevice());
-			case OFF, AUTO, LATENCYFLEX, LATENCYFLEX2 -> true;
+			case OFF, AUTO, BUILT_IN, LATENCYFLEX, LATENCYFLEX2 -> true;
 		};
 	}
 
@@ -128,7 +124,39 @@ public final class LowLatency {
 	}
 
 	private @Nullable FramePacer createPacer() {
-		return running == LatencyMode.LATENCYFLEX ? new LatencyFlex() : running == LatencyMode.LATENCYFLEX2 ? new LatencyFlex2() : null;
+		return switch (running) {
+			case BUILT_IN -> new SyncPacer(new SyncPacer.Sync() {
+				@Override
+				public boolean active() {
+					return refresh.active() && !Vectorius.frames().isRunning();
+				}
+
+				@Override
+				public long period() {
+					return refresh.period();
+				}
+
+				@Override
+				public long vblank() {
+					return refresh.vblank();
+				}
+			});
+			case LATENCYFLEX -> new LatencyFlex();
+			case LATENCYFLEX2 -> new LatencyFlex2();
+			default -> null;
+		};
+	}
+
+	/** Swapchain acquire took this long and finished at {@code now}. */
+	public void acquired(long waitNanos, long now) {
+		if (open) {
+			if (pacer != null) {
+				pacer.acquired(waitNanos);
+			}
+			if (waitNanos > 400_000L && refresh.active()) {
+				refresh.observeUnblock(now);
+			}
+		}
 	}
 
 	/** Right before the game reads the mouse and the keyboard. */
