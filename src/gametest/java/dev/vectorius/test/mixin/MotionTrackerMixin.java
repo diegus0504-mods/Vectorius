@@ -26,8 +26,9 @@ abstract class MotionTrackerMixin {
 	@Inject(method = "writeMoved", at = @At("RETURN"))
 	private void vectorius$shift(ByteBuffer target, float dx, float dy, float dz, CallbackInfoReturnable<Integer> cir) {
 		if (SHIFTED) {
-			for (int at = target.position() - cir.getReturnValue() * 24; at < target.position(); at += 24) {
-				target.putFloat(at + 12, target.getFloat(at + 12) + 0.05F);
+			int end = target.limit() / 2 + target.position();
+			for (int at = end - cir.getReturnValue() * 12; at < end; at += 12) {
+				target.putFloat(at, target.getFloat(at) + 0.05F);
 			}
 		}
 	}

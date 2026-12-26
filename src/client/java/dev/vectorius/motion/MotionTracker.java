@@ -284,16 +284,14 @@ public final class MotionTracker {
 			if (!all && !moved(now, before, track.vertices, dx, dy, dz)) {
 				continue;
 			}
-			for (int v = 0; v < track.vertices; v++) {
-				copyPosition(now, out);
-				copyPosition(before, out + Positions.BYTES);
-				now += Positions.BYTES;
-				before += Positions.BYTES;
-				out += 2 * Positions.BYTES;
-			}
+			// The two streams occupy separate halves so a whole track is a pair of bulk copies.
+			int bytes = track.vertices * Positions.BYTES;
+			MemoryUtil.memCopy(now, out, bytes);
+			MemoryUtil.memCopy(before, out + target.limit() / 2, bytes);
+			out += bytes;
 			written += track.vertices;
 		}
-		target.position(target.position() + written * 2 * Positions.BYTES);
+		target.position(target.position() + written * Positions.BYTES);
 		return written;
 	}
 
@@ -304,10 +302,10 @@ public final class MotionTracker {
 		for (int i = 0; i < placed.size(); i++) {
 			Track track = placed.get(i);
 			if (!track.hasPast()) {
-				written += writeStill(track, out + (long) written * 2 * Positions.BYTES);
+				written += writeStill(track, out + (long) written * Positions.BYTES);
 			}
 		}
-		target.position(target.position() + written * 2 * Positions.BYTES);
+		target.position(target.position() + written * Positions.BYTES);
 		return written;
 	}
 
@@ -316,20 +314,14 @@ public final class MotionTracker {
 		long out = MemoryUtil.memAddress(target);
 		int written = 0;
 		for (int i = 0; i < changed.size(); i++) {
-			written += writeStill(changed.get(i), out + (long) written * 2 * Positions.BYTES);
+			written += writeStill(changed.get(i), out + (long) written * Positions.BYTES);
 		}
-		target.position(target.position() + written * 2 * Positions.BYTES);
+		target.position(target.position() + written * Positions.BYTES);
 		return written;
 	}
 
 	private int writeStill(Track track, long out) {
-		long now = current.address(track.offset);
-		for (int v = 0; v < track.vertices; v++) {
-			copyPosition(now, out);
-			copyPosition(now, out + Positions.BYTES);
-			now += Positions.BYTES;
-			out += 2 * Positions.BYTES;
-		}
+		MemoryUtil.memCopy(current.address(track.offset), out, track.vertices * Positions.BYTES);
 		return track.vertices;
 	}
 

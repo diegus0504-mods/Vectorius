@@ -36,6 +36,8 @@ public final class MovedQuadsPass {
 	public static final int VERTEX_SIZE = 24;
 	private static final VertexFormat FORMAT = VertexFormat.builder(0)
 		.addAttribute("Position", GpuFormat.RGB32_FLOAT)
+		.build();
+	private static final VertexFormat PREVIOUS = VertexFormat.builder(0)
 		.addAttribute("Previous", GpuFormat.RGB32_FLOAT)
 		.build();
 
@@ -78,6 +80,9 @@ public final class MovedQuadsPass {
 		}
 		if (vertices != null) {
 			builder.withVertexBinding(0, vertices);
+			if (vertices == FORMAT) {
+				builder.withVertexBinding(1, PREVIOUS);
+			}
 		}
 		return builder
 			.withLocation(Identifier.fromNamespaceAndPath("vectorius", "pipeline/" + vertexShader + "_" + name))
