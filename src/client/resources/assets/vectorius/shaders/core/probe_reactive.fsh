@@ -46,7 +46,7 @@ void main() {
     }
     before += Jitter.xy;
     vec3 difference = abs(texelFetch(ColorSampler, pixel, 0).rgb - texture(PreviousColorSampler, before).rgb);
-    float weather = max(texelFetch(WeatherSampler, pixel, 0).r, texture(PreviousWeatherSampler, before).r);
+    float weather = max(texelFetch(WeatherSampler, min(pixel, textureSize(WeatherSampler, 0) - 1), 0).r, texture(PreviousWeatherSampler, before).r);
     result = vec4(max(difference.r, max(difference.g, difference.b)), texelFetch(ReactiveSampler, pixel, 0).r,
         texelFetch(PictureSampler, pixel, 0).r, weather > 0.0 ? 2.0 : 1.0);
 }

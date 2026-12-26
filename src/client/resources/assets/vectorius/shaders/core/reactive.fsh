@@ -69,6 +69,9 @@ float unexplained(ivec2 pixel, vec2 before) {
 
 // Any of the four texels around it may have left something in the history.
 float weatherBefore(vec2 before) {
+    if (textureSize(PreviousWeatherSampler, 0) != ivec2(Params.zw)) {
+        return 0.0;
+    }
     ivec2 last = ivec2(Params.zw) - 1;
     vec2 position = before * Params.zw - 0.5;
     ivec2 base = ivec2(floor(position));
@@ -94,12 +97,12 @@ void main() {
     before += Jitter.xy;
     // A drop that was here a frame ago is still in the history.
     bool everywhere = Tolerance.y == 1.0 || Tolerance.y == 3.0;
-    float value = Tolerance.y == 1.0 ? 0.0 : max(texelFetch(WeatherSampler, pixel, 0).r, weatherBefore(before));
+    float value = Tolerance.y == 1.0 ? 0.0 : max(textureLod(WeatherSampler, texCoord, 0.0).r, weatherBefore(before));
     if (Tolerance.y > 1.5 && value > 0.0) {
         vec3 difference = abs(texelFetch(ColorSampler, pixel, 0).rgb - texture(PreviousColorSampler, before).rgb);
         value = smoothstep(0.01, 0.06, max(difference.r, max(difference.g, difference.b)));
     }
-    if (everywhere || texelFetch(ChangedSampler, pixel, 0).r > 0.5
+    if (everywhere || textureLod(ChangedSampler, texCoord, 0.0).r > 0.5
         || texelFetch(DepthSampler, pixel, 0).r != texelFetch(OpaqueDepthSampler, pixel, 0).r) {
         value = max(value, unexplained(pixel, before));
     }

@@ -64,6 +64,8 @@ public final class VelocityRenderer {
 	private final Target changed = new Target("Vectorius changed pictures");
 	private Target weatherOpacity = new Target("Vectorius weather opacity");
 	private Target previousWeather = new Target("Vectorius previous weather opacity");
+	private GpuTextureView currentWeatherView;
+	private GpuTextureView previousWeatherView;
 	private final Target noMotion = new Target("Vectorius no shader motion");
 	private final Target objectPassDepth = new Target("Vectorius object pass depth");
 
@@ -291,7 +293,7 @@ public final class VelocityRenderer {
 				GpuTextureView seenOpaque = opaque;
 				GpuBuffer everywhere = probes.reactive.uniforms().upload(reprojection, history.current().viewProjection(),
 					history.previousOrCurrent().viewProjection(), historyValid, main.width, main.height, FrameUniforms.WEATHER_ANYWHERE, projection);
-				probes.reactive.run(frame, velocity.view(), color, before, reactive.view(), weatherOpacity.view(), previousWeather.view(),
+				probes.reactive.run(frame, velocity.view(), color, before, reactive.view(), currentWeatherView, previousWeatherView,
 					target -> drawReactivePass(target, everywhere, seen, seenOpaque, color, before), main);
 			}
 			// Asked again because the vectors may be told to ignore it.
@@ -372,16 +374,16 @@ public final class VelocityRenderer {
 		Target oldest = previousWeather;
 		previousWeather = weatherOpacity;
 		weatherOpacity = oldest;
-		if (previousWeather.ensure(GpuFormat.R8_UNORM, main.width, main.height) || !historyValid) {
-			encoder.clearColorTexture(previousWeather.texture(), NOTHING);
+		previousWeatherView = historyValid && currentWeatherView != null ? currentWeatherView : noMotion.view();
+		boolean drawWeather = exactWeather || weatherWhere != null;
+		if (drawWeather) {
+			weatherOpacity.ensure(GpuFormat.R8_UNORM, main.width, main.height);
 		}
-		weatherOpacity.ensure(GpuFormat.R8_UNORM, main.width, main.height);
-		encoder.clearColorTexture(weatherOpacity.texture(), NOTHING);
-		changed.ensure(GpuFormat.R8_UNORM, main.width, main.height);
-		encoder.clearColorTexture(changed.texture(), NOTHING);
+		currentWeatherView = drawWeather ? weatherOpacity.view() : noMotion.view();
 		target.ensure(GpuFormat.R8_UNORM, main.width, main.height);
-		objectPassDepth.ensure(GpuFormat.D32_FLOAT, main.width, main.height);
 		if (exactWeather) {
+			encoder.clearColorTexture(weatherOpacity.texture(), NOTHING);
+			objectPassDepth.ensure(GpuFormat.D32_FLOAT, main.width, main.height);
 			try (RenderPass pass = weatherPass.begin(weatherOpacity.view(), objectPassDepth.view())) {
 				pass.setUniform(FrameUniforms.NAME, frame);
 				pass.setUniform("DepthSampler", depth, nearest());
@@ -396,6 +398,9 @@ public final class VelocityRenderer {
 			}
 		}
 		if (historyValid && movedQuads.hasUnexplained()) {
+			changed.ensure(GpuFormat.R8_UNORM, main.width, main.height);
+			encoder.clearColorTexture(changed.texture(), NOTHING);
+			objectPassDepth.ensure(GpuFormat.D32_FLOAT, main.width, main.height);
 			try (RenderPass pass = changedPass.begin(changed.view(), objectPassDepth.view())) {
 				pass.setUniform(FrameUniforms.NAME, frame);
 				pass.setUniform("DepthSampler", depth, nearest());
@@ -413,9 +418,9 @@ public final class VelocityRenderer {
 			pass.setUniform("OpaqueDepthSampler", opaque, nearest());
 			pass.setUniform("ColorSampler", color, nearest());
 			pass.setUniform("PreviousColorSampler", before, linear());
-			pass.setUniform("WeatherSampler", weatherOpacity.view(), nearest());
-			pass.setUniform("PreviousWeatherSampler", previousWeather.view(), nearest());
-			pass.setUniform("ChangedSampler", changed.view(), nearest());
+			pass.setUniform("WeatherSampler", currentWeatherView, nearest());
+			pass.setUniform("PreviousWeatherSampler", previousWeatherView, nearest());
+			pass.setUniform("ChangedSampler", historyValid && movedQuads.hasUnexplained() ? changed.view() : noMotion.view(), nearest());
 			pass.draw(3, 1, 0, 0);
 		}
 	}
@@ -508,6 +513,7 @@ public final class VelocityRenderer {
 		if (skyFlow != null) {
 			skyFlow.reset();
 		}
+		currentWeatherView = null;
 		history.reset();
 		handCaptured = false;
 		handWasCaptured = false;
