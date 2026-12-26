@@ -65,7 +65,7 @@ public final class MotionTracker {
 	/** Off costs nothing and leaves moving objects with the vector of the camera. */
 	public void setEnabled(boolean enabled) {
 		this.enabled = enabled;
-		reset();
+		forget();
 	}
 
 	public boolean isEnabled() {
@@ -103,7 +103,15 @@ public final class MotionTracker {
 		lastDraw = null;
 	}
 
+	/** A new level need not keep the buffers and draw slots of the busiest one so far. */
 	public void reset() {
+		forget();
+		current.release();
+		previous.release();
+		segments.clear();
+	}
+
+	private void forget() {
 		// Particles keep their tracks; skipping a frame number is what makes those forget.
 		frame++;
 		objects.clear();

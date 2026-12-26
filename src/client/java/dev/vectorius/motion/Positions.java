@@ -22,6 +22,13 @@ final class Positions {
 		size = 0;
 	}
 
+	void release() {
+		MemoryUtil.nmemFree(address);
+		address = 0;
+		capacity = 0;
+		size = 0;
+	}
+
 	int size() {
 		return size;
 	}
