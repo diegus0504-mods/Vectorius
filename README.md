@@ -86,6 +86,12 @@ The jars end up in `versions/<minecraft>/build/libs`. DLSS needs [one more step]
 
 How it works, all the measurements and how to run the tests are in the [technical notes](docs/technical-notes.md).
 
+## Use of AI
+
+Most of the code, the texts and the logo of Vectorius were made with AI tools, directed by diegus0504, who also plays with it and decides what goes in.
+
+It has not been published without checking. Automated tests open the real game and compare the motion of every pixel with the one it should have, on both versions of Minecraft and both loaders, with shader packs, mods and resource packs. The performance and the latency are measured in the game too, and it has been played with normally. The results, including what does not work well, are in the [technical notes](docs/technical-notes.md). The screenshots are real captures of the game.
+
 ## License
 
 Copyright (c) 2026 diegus0504. [Mozilla Public License 2.0](LICENSE), except for the parts of others listed in [NOTICE.txt](NOTICE.txt). If you use its code or its ideas, please say that they come from Vectorius.
