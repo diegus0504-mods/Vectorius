@@ -190,14 +190,7 @@ public final class CloudSheet {
 				double v = f[9] * off.x + f[10] * off.y + f[11] * off.z;
 				double left = Math.max(0, f[5] - 2 * (u * f[3] + v * f[4]) + u * u * f[0] + 2 * u * v * f[1] + v * v * f[2]);
 				double weight = 1 / (NOISE * NOISE + left);
-				for (int a = 0; a < 3; a++) {
-					double x = f[6 + a];
-					double y = f[9 + a];
-					pull.setComponent(a, pull.get(a) + weight * (x * f[3] + y * f[4]));
-					for (int b = 0; b < 3; b++) {
-						information.set(b, a, information.get(b, a) + weight * (x * (f[0] * f[6 + b] + f[1] * f[9 + b]) + y * (f[1] * f[6 + b] + f[2] * f[9 + b])));
-					}
-				}
+				accumulate(information, pull, f, weight);
 			}
 			// What is already known, and next to nothing for what never showed.
 			Matrix3d all = new Matrix3d(certainty).add(information);
@@ -215,6 +208,31 @@ public final class CloudSheet {
 		state.set(best);
 		follow(state, 0);
 		certainty.add(information);
+	}
+
+	/** Each column uses the same two products for all three rows. JOML indexes columns first. */
+	private static void accumulate(Matrix3d information, Vector3d pull, double[] f, double weight) {
+		pull.x += weight * (f[6] * f[3] + f[9] * f[4]);
+		pull.y += weight * (f[7] * f[3] + f[10] * f[4]);
+		pull.z += weight * (f[8] * f[3] + f[11] * f[4]);
+
+		double x0 = f[0] * f[6] + f[1] * f[9];
+		double y0 = f[1] * f[6] + f[2] * f[9];
+		information.m00 += weight * (f[6] * x0 + f[9] * y0);
+		information.m01 += weight * (f[7] * x0 + f[10] * y0);
+		information.m02 += weight * (f[8] * x0 + f[11] * y0);
+
+		double x1 = f[0] * f[7] + f[1] * f[10];
+		double y1 = f[1] * f[7] + f[2] * f[10];
+		information.m10 += weight * (f[6] * x1 + f[9] * y1);
+		information.m11 += weight * (f[7] * x1 + f[10] * y1);
+		information.m12 += weight * (f[8] * x1 + f[11] * y1);
+
+		double x2 = f[0] * f[8] + f[1] * f[11];
+		double y2 = f[1] * f[8] + f[2] * f[11];
+		information.m20 += weight * (f[6] * x2 + f[9] * y2);
+		information.m21 += weight * (f[7] * x2 + f[10] * y2);
+		information.m22 += weight * (f[8] * x2 + f[11] * y2);
 	}
 
 	/** For the shaders, which take the same matrices. */
