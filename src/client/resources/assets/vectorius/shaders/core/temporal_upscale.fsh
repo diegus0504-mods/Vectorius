@@ -34,14 +34,17 @@ layout(location = 0) out vec4 result;
 const float NOTHING = 10.0;
 
 // Pictures are mixed as light: the numbers of the screen would make thin things in front of the sky too dark.
-// They are compared as those numbers, which are how different two colors look.
+// They are compared as those numbers, which are how different two colors look. This follows the real curve
+// to within about one step of 255, and is much cheaper than its powers.
 vec3 toLight(vec3 c) {
-    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+    return c * (c * (c * 0.435 + 0.5266) + 0.0384);
 }
 
-vec3 toScreen(vec3 c) {
-    c = max(c, 0.0);
-    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+// The real curve and two steps of Newton: the picture goes back and forth every frame, so this has to be exact.
+vec3 toScreen(vec3 light) {
+    vec3 c = max(1.055 * pow(max(light, 1e-6), vec3(1.0 / 2.4)) - 0.055, 0.0);
+    c = max(c - (toLight(c) - light) / (c * (c * 1.305 + 1.0532) + 0.0384), 0.0);
+    return max(c - (toLight(c) - light) / (c * (c * 1.305 + 1.0532) + 0.0384), 0.0);
 }
 
 vec3 toYCoCg(vec3 c) {
@@ -52,7 +55,7 @@ vec3 fromYCoCg(vec3 c) {
     return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z);
 }
 
-// Cubic interpolation in nine reads, a bit sharper than Catmull-Rom: a softer one would blur the picture a bit more every frame.
+// Cubic interpolation in five reads, a bit sharper than Catmull-Rom: a softer one would blur the picture a bit more every frame.
 vec4 history(vec2 uv) {
     vec2 size = Sizes.zw;
     vec2 position = uv * size;
@@ -66,15 +69,13 @@ vec4 history(vec2 uv) {
     vec2 p0 = (center - 1.0) / size;
     vec2 p3 = (center + 2.0) / size;
     vec2 p12 = (center + w2 / w12) / size;
-    vec4 sum = textureLod(HistorySampler, vec2(p0.x, p0.y), 0.0) * w0.x * w0.y;
+    vec4 sum = textureLod(HistorySampler, vec2(p12.x, p12.y), 0.0) * w12.x * w12.y;
     sum += textureLod(HistorySampler, vec2(p12.x, p0.y), 0.0) * w12.x * w0.y;
-    sum += textureLod(HistorySampler, vec2(p3.x, p0.y), 0.0) * w3.x * w0.y;
     sum += textureLod(HistorySampler, vec2(p0.x, p12.y), 0.0) * w0.x * w12.y;
-    sum += textureLod(HistorySampler, vec2(p12.x, p12.y), 0.0) * w12.x * w12.y;
     sum += textureLod(HistorySampler, vec2(p3.x, p12.y), 0.0) * w3.x * w12.y;
-    sum += textureLod(HistorySampler, vec2(p0.x, p3.y), 0.0) * w0.x * w3.y;
     sum += textureLod(HistorySampler, vec2(p12.x, p3.y), 0.0) * w12.x * w3.y;
-    sum += textureLod(HistorySampler, vec2(p3.x, p3.y), 0.0) * w3.x * w3.y;
+    // The corners weigh next to nothing.
+    sum /= w12.x * w12.y + w12.x * (w0.y + w3.y) + w12.y * (w0.x + w3.x);
     // The weight is no picture, and overshooting it would break the sum.
     return vec4(max(sum.rgb, 0.0), textureLod(HistorySampler, uv, 0.0).a);
 }
@@ -102,15 +103,19 @@ void main() {
     float nearest = -1.0;
     float farthest = 2.0;
     ivec2 front = base;
-    float seen = 0.0;
+    float closest = 1e9;
+    // Narrow: what a wider one blurs, the frames that follow cannot bring back.
+    vec3 across = float(base.x) + vec3(-0.5, 0.5, 1.5) - position.x;
+    vec3 down = float(base.y) + vec3(-0.5, 0.5, 1.5) - position.y;
+    across = exp(-4.0 * across * across);
+    down = exp(-4.0 * down * down);
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
             ivec2 at = clamp(base + ivec2(x, y), ivec2(0), last);
             vec3 shown = texelFetch(ColorSampler, at, 0).rgb;
             vec3 color = toYCoCg(shown);
             vec2 away = vec2(base + ivec2(x, y)) + 0.5 - position;
-            // Narrow: what a wider one blurs, the frames that follow cannot bring back.
-            float weight = exp(-4.0 * dot(away, away));
+            float weight = across[x + 1] * down[y + 1];
             vec3 light = toLight(shown);
             sum += light * weight;
             weights += weight;
@@ -124,9 +129,8 @@ void main() {
                 noise += abs(unexpected.a);
                 count += 1.0;
             }
-            // How much of this very pixel of the screen the sample says something about.
             vec2 onScreen = away * ratio;
-            seen = max(seen, exp(-1.2 * dot(onScreen, onScreen)));
+            closest = min(closest, dot(onScreen, onScreen));
             mean += color;
             square += color * color;
             low = min(low, color);
@@ -140,6 +144,8 @@ void main() {
             }
         }
     }
+    // How much of this very pixel of the screen some sample says something about.
+    float seen = exp(-1.2 * closest);
     vec3 current = sum / weights;
     if (nearest - farthest < 0.1 * nearest) {
         front = base;
@@ -171,15 +177,19 @@ void main() {
 
     // Corrected a bit beyond what was seen, because moving the picture softens it, but with no halos.
     vec3 light = toLight(max(fromYCoCg(kept), 0.0));
-    vec3 better = light + mix(2.3, 1.6, exp(-speed)) * news / max(known, 1e-4);
+    vec3 better = light + mix(1.7, 1.1, exp(-speed)) * news / max(known, 1e-4);
     better = clamp(better, darkest * 0.9, brightest * 1.1 + 0.001);
     current = mix(current, better, (1.0 - reactive) * (1.0 - wrong) * (1.0 - unseen));
 
     float amount = past.a * valid * (1.0 - reactive) * (1.0 - 0.8 * wrong);
-    float limit = mix(12.0, 3.0, clamp(speed * 0.1, 0.0, 1.0));
+    float limit = mix(28.0, 3.0, clamp(speed * 0.25, 0.0, 1.0));
     amount = min(amount, limit);
     float share = max(seen, 0.02) / (amount + max(seen, 0.02));
     // Not much is known yet: rather soft than full of holes.
     share = max(share, reactive);
-    result = vec4(mix(light, current, share), min(amount + seen, limit));
+    vec3 mixed = mix(light, current, share);
+    // Rounded here, because some cards cut what does not fit in the half floats of the history instead. Being fed
+    // back every frame, that made the whole picture darker.
+    mixed = uintBitsToFloat((floatBitsToUint(mixed) + 4096u) & 0xFFFFE000u);
+    result = vec4(mixed, min(amount + seen, limit));
 }

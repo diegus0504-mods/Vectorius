@@ -32,7 +32,7 @@ final class BuiltInUpscaler implements Scaler {
 		layout("ColorSampler", "DepthSampler", "PreviousDepthSampler", "VelocitySampler", "HistorySampler"));
 	private final FullscreenPass upscalePass = new FullscreenPass("temporal_upscale", GpuFormat.RGBA16_FLOAT, false,
 		layout("ColorSampler", "DepthSampler", "VelocitySampler", "ReactiveSampler", "ExpectedSampler", "HistorySampler"));
-	private final FullscreenPass presentPass = new FullscreenPass("to_srgb", GpuFormat.RGBA8_UNORM, false,
+	private final FullscreenPass presentPass = new FullscreenPass("temporal_present", GpuFormat.RGBA8_UNORM, false,
 		BindGroupLayout.builder().withUniform("ColorSampler", UniformType.COMBINED_IMAGE_SAMPLER).build());
 	private final MappableRingBuffer uniforms = new MappableRingBuffer(() -> "Vectorius upscale", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE,
 		new Std140SizeCalculator().putVec4().putVec4().putVec4().get());

@@ -32,15 +32,17 @@ layout(location = 0) out vec4 result;
 const float NOTHING = 10.0;
 
 vec3 toLight(vec3 c) {
-    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+    return c * (c * (c * 0.435 + 0.5266) + 0.0384);
 }
 
-vec3 toScreen(vec3 c) {
-    c = max(c, 0.0);
-    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+// The real curve and two steps of Newton: the picture goes back and forth every frame, so this has to be exact.
+vec3 toScreen(vec3 light) {
+    vec3 c = max(1.055 * pow(max(light, 1e-6), vec3(1.0 / 2.4)) - 0.055, 0.0);
+    c = max(c - (toLight(c) - light) / (c * (c * 1.305 + 1.0532) + 0.0384), 0.0);
+    return max(c - (toLight(c) - light) / (c * (c * 1.305 + 1.0532) + 0.0384), 0.0);
 }
 
-// Cubic interpolation in nine reads, a bit sharper than Catmull-Rom: a softer one would blur the picture a bit more every frame.
+// Cubic interpolation in five reads, a bit sharper than Catmull-Rom: a softer one would blur the picture a bit more every frame.
 vec3 history(vec2 uv) {
     vec2 size = Sizes.zw;
     vec2 position = uv * size;
@@ -54,15 +56,13 @@ vec3 history(vec2 uv) {
     vec2 p0 = (center - 1.0) / size;
     vec2 p3 = (center + 2.0) / size;
     vec2 p12 = (center + w2 / w12) / size;
-    vec4 sum = textureLod(HistorySampler, vec2(p0.x, p0.y), 0.0) * w0.x * w0.y;
+    vec4 sum = textureLod(HistorySampler, vec2(p12.x, p12.y), 0.0) * w12.x * w12.y;
     sum += textureLod(HistorySampler, vec2(p12.x, p0.y), 0.0) * w12.x * w0.y;
-    sum += textureLod(HistorySampler, vec2(p3.x, p0.y), 0.0) * w3.x * w0.y;
     sum += textureLod(HistorySampler, vec2(p0.x, p12.y), 0.0) * w0.x * w12.y;
-    sum += textureLod(HistorySampler, vec2(p12.x, p12.y), 0.0) * w12.x * w12.y;
     sum += textureLod(HistorySampler, vec2(p3.x, p12.y), 0.0) * w3.x * w12.y;
-    sum += textureLod(HistorySampler, vec2(p0.x, p3.y), 0.0) * w0.x * w3.y;
     sum += textureLod(HistorySampler, vec2(p12.x, p3.y), 0.0) * w12.x * w3.y;
-    sum += textureLod(HistorySampler, vec2(p3.x, p3.y), 0.0) * w3.x * w3.y;
+    // The corners weigh next to nothing.
+    sum /= w12.x * w12.y + w12.x * (w0.y + w3.y) + w12.y * (w0.x + w3.x);
     return max(sum.rgb, 0.0);
 }
 
