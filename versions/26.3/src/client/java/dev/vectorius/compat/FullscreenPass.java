@@ -29,17 +29,20 @@ public final class FullscreenPass {
 	private final String name;
 	private final RenderPipeline pipeline;
 
-	public FullscreenPass(String name, GpuFormat format, boolean blend, BindGroupLayout layout) {
+	public FullscreenPass(String name, GpuFormat format, boolean blend, BindGroupLayout layout, GpuFormat... extra) {
 		this.name = name;
-		this.pipeline = RenderPipeline.builder()
+		RenderPipeline.Builder builder = RenderPipeline.builder()
 			.withLocation(Identifier.fromNamespaceAndPath("vectorius", "pipeline/" + name))
 			.withVertexShader(Identifier.fromNamespaceAndPath("vectorius", "core/fullscreen"))
 			.withFragmentShader(Identifier.fromNamespaceAndPath("vectorius", "core/" + name))
 			.withBindGroupLayout(layout)
 			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-			.withColorTargetState(new ColorTargetState(blend ? Optional.of(BlendFunction.TRANSLUCENT) : Optional.empty(), format,
-				ColorTargetState.WRITE_ALL))
-			.build();
+			.withColorTargetState(0, new ColorTargetState(blend ? Optional.of(BlendFunction.TRANSLUCENT) : Optional.empty(), format,
+				ColorTargetState.WRITE_ALL));
+		for (int i = 0; i < extra.length; i++) {
+			builder.withColorTargetState(i + 1, new ColorTargetState(Optional.empty(), extra[i], ColorTargetState.WRITE_ALL));
+		}
+		this.pipeline = builder.build();
 	}
 
 	private FullscreenPass(String name, BindGroupLayout layout) {
@@ -62,6 +65,13 @@ public final class FullscreenPass {
 	public RenderPass beginDepth(GpuTextureView target) {
 		RenderPass pass = RenderSystem.getDevice().createCommandEncoder()
 			.createRenderPass(RenderPassDescriptor.builder(() -> "Vectorius " + name).withDepthAttachment(target).build());
+		pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
+		return pass;
+	}
+
+	public RenderPass begin(GpuTextureView target, GpuTextureView second) {
+		RenderPass pass = RenderSystem.getDevice().createCommandEncoder()
+			.createRenderPass(RenderPassDescriptor.builder(() -> "Vectorius " + name).withColorAttachment(target).withColorAttachment(second).build());
 		pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
 		return pass;
 	}

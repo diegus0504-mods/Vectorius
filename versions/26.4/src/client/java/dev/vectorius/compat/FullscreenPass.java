@@ -31,18 +31,21 @@ public final class FullscreenPass {
 	private final RenderPassLayout passLayout;
 	private final RenderPipeline pipeline;
 
-	public FullscreenPass(String name, GpuFormat format, boolean blend, BindGroupLayout layout) {
+	public FullscreenPass(String name, GpuFormat format, boolean blend, BindGroupLayout layout, GpuFormat... extra) {
 		this.name = name;
-		this.passLayout = RenderPassLayout.simple("Vectorius " + name, format);
-		this.pipeline = RenderPipeline.builder()
+		this.passLayout = RenderPassLayout.simple("Vectorius " + name, format, extra);
+		RenderPipeline.Builder builder = RenderPipeline.builder()
 			.withLocation(Identifier.fromNamespaceAndPath("vectorius", "pipeline/" + name))
 			.withVertexShader(Identifier.fromNamespaceAndPath("vectorius", "core/fullscreen"))
 			.withFragmentShader(Identifier.fromNamespaceAndPath("vectorius", "core/" + name))
 			.withBindGroupLayout(layout)
 			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-			.withColorTargetState(new ColorTargetState(blend ? Optional.of(BlendFunction.TRANSLUCENT) : Optional.empty(),
-				ColorTargetState.WRITE_ALL))
-			.build();
+			.withColorTargetState(0, new ColorTargetState(blend ? Optional.of(BlendFunction.TRANSLUCENT) : Optional.empty(),
+				ColorTargetState.WRITE_ALL));
+		for (int i = 0; i < extra.length; i++) {
+			builder.withColorTargetState(i + 1, new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_ALL));
+		}
+		this.pipeline = builder.build();
 	}
 
 	private FullscreenPass(String name, BindGroupLayout layout) {
@@ -67,9 +70,9 @@ public final class FullscreenPass {
 		return begin(target);
 	}
 
-	public RenderPass begin(GpuTextureView target) {
+	public RenderPass begin(GpuTextureView target, GpuTextureView... extra) {
 		RenderPass pass = RenderSystem.getDevice().createCommandEncoder()
-			.createRenderPass(() -> "Vectorius " + name, passLayout, target);
+			.createRenderPass(() -> "Vectorius " + name, passLayout, target, extra);
 		pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline, pass.activeSubpass()));
 		return pass;
 	}

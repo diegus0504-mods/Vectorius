@@ -11,7 +11,8 @@
 // Rain and snow are too thin and fast to follow, and glass, water or a particle that changes its
 // picture mix things one vector cannot tell apart.
 
-uniform sampler2D VelocitySampler;
+uniform sampler2D SurfaceSampler;
+uniform sampler2D BehindSampler;
 uniform sampler2D DepthSampler;
 uniform sampler2D OpaqueDepthSampler;
 uniform sampler2D ColorSampler;
@@ -37,7 +38,36 @@ layout(std140) uniform VectoriusFrame {
 };
 
 layout(location = 0) in vec2 texCoord;
-layout(location = 0) out vec4 reactive;
+layout(location = 0) out vec2 velocity;
+layout(location = 1) out vec4 reactive;
+
+// Over a neighbourhood, because single pixels agree by chance.
+float errorOf(ivec2 pixel, vec2 candidate) {
+    ivec2 last = ivec2(Params.zw) - 1;
+    float sum = 0.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            ivec2 at = clamp(pixel + ivec2(x, y), ivec2(0), last);
+            vec2 before = (vec2(at) + 0.5) / Params.zw + candidate + Jitter.xy;
+            vec3 difference = texelFetch(ColorSampler, at, 0).rgb - texture(PreviousColorSampler, before).rgb;
+            sum += dot(abs(difference), vec3(1.0));
+        }
+    }
+    return sum;
+}
+
+// With glass or water only one vector fits. Keep the one that explains the previous picture better.
+vec2 selectVelocity(ivec2 pixel, bool translucent) {
+    vec2 surface = texelFetch(SurfaceSampler, pixel, 0).rg;
+    if (!translucent) {
+        return surface;
+    }
+    vec2 behind = texelFetch(BehindSampler, pixel, 0).rg;
+    if (length((behind - surface) * Params.zw) < 0.25) {
+        return surface;
+    }
+    return errorOf(pixel, behind) <= errorOf(pixel, surface) ? behind : surface;
+}
 
 float beyond(vec3 color, vec3 low, vec3 high) {
     vec3 miss = max(max(color - high, low - color), vec3(0.0));
@@ -90,7 +120,9 @@ float weatherBefore(vec2 before) {
 void main() {
     reactive = vec4(0.0);
     ivec2 pixel = ivec2(gl_FragCoord.xy);
-    vec2 before = texCoord + texelFetch(VelocitySampler, pixel, 0).rg;
+    bool translucent = texelFetch(DepthSampler, pixel, 0).r != texelFetch(OpaqueDepthSampler, pixel, 0).r;
+    velocity = selectVelocity(pixel, translucent);
+    vec2 before = texCoord + velocity;
     if (Params.y < 0.5 || any(lessThan(before, vec2(0.0))) || any(greaterThanEqual(before, vec2(1.0)))) {
         return;
     }
@@ -102,8 +134,7 @@ void main() {
         vec3 difference = abs(texelFetch(ColorSampler, pixel, 0).rgb - texture(PreviousColorSampler, before).rgb);
         value = smoothstep(0.01, 0.06, max(difference.r, max(difference.g, difference.b)));
     }
-    if (everywhere || textureLod(ChangedSampler, texCoord, 0.0).r > 0.5
-        || texelFetch(DepthSampler, pixel, 0).r != texelFetch(OpaqueDepthSampler, pixel, 0).r) {
+    if (everywhere || textureLod(ChangedSampler, texCoord, 0.0).r > 0.5 || translucent) {
         value = max(value, unexplained(pixel, before));
     }
     // AMD: close to 1 never looks good.

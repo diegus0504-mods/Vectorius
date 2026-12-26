@@ -78,10 +78,8 @@ public final class VelocityRenderer {
 	private final MovedQuadsPass notReactivePass = new MovedQuadsPass("not_reactive", GpuFormat.R8_UNORM, layout("DepthSampler"));
 	private final MovedQuadsPass handMotionPass = new MovedQuadsPass("object_motion", GpuFormat.RGBA16_FLOAT, layout("DepthSampler"));
 	private final FullscreenPass weatherWherePass = new FullscreenPass("weather_where", GpuFormat.R8_UNORM, false, layout("MotionSampler"));
-	private final FullscreenPass reactivePass = new FullscreenPass("reactive", GpuFormat.R8_UNORM, false, layout("VelocitySampler", "DepthSampler",
-		"OpaqueDepthSampler", "ColorSampler", "PreviousColorSampler", "WeatherSampler", "PreviousWeatherSampler", "ChangedSampler"));
-	private final FullscreenPass selectPass = new FullscreenPass("select_velocity", GpuFormat.RG16_FLOAT, false,
-		layout("SurfaceSampler", "BehindSampler", "DepthSampler", "OpaqueDepthSampler", "ColorSampler", "PreviousColorSampler"));
+	private final FullscreenPass reactivePass = new FullscreenPass("reactive", GpuFormat.RG16_FLOAT, false, layout("SurfaceSampler", "BehindSampler",
+		"DepthSampler", "OpaqueDepthSampler", "ColorSampler", "PreviousColorSampler", "WeatherSampler", "PreviousWeatherSampler", "ChangedSampler"), GpuFormat.R8_UNORM);
 	private final FullscreenPass debugPass = new FullscreenPass("debug_velocity", GpuFormat.RGBA8_UNORM, true,
 		layout("VelocitySampler", "ReactiveSampler"));
 	private final CloudMotion clouds = new CloudMotion();
@@ -274,16 +272,6 @@ public final class VelocityRenderer {
 			}
 		}
 		velocity.ensure(GpuFormat.RG16_FLOAT, main.width, main.height);
-		try (RenderPass pass = selectPass.begin(velocity.view())) {
-			pass.setUniform(FrameUniforms.NAME, frame);
-			pass.setUniform("SurfaceSampler", surface.view(), nearest());
-			pass.setUniform("BehindSampler", (opaque != depth ? behind : surface).view(), nearest());
-			pass.setUniform("DepthSampler", depth, nearest());
-			pass.setUniform("OpaqueDepthSampler", opaque, nearest());
-			pass.setUniform("ColorSampler", color, nearest());
-			pass.setUniform("PreviousColorSampler", before, linear());
-			pass.draw(3, 1, 0, 0);
-		}
 		drawReactive(reactive, frame, depth, opaque, color, before, hasWeather && iris == null,
 			weatherMode >= FrameUniforms.WEATHER_WHERE ? motion.translucent() : null, main);
 
@@ -411,9 +399,10 @@ public final class VelocityRenderer {
 	}
 
 	private void drawReactivePass(Target target, GpuBuffer frame, GpuTextureView depth, GpuTextureView opaque, GpuTextureView color, GpuTextureView before) {
-		try (RenderPass pass = reactivePass.begin(target.view())) {
+		try (RenderPass pass = reactivePass.begin(velocity.view(), target.view())) {
 			pass.setUniform(FrameUniforms.NAME, frame);
-			pass.setUniform("VelocitySampler", velocity.view(), nearest());
+			pass.setUniform("SurfaceSampler", surface.view(), nearest());
+			pass.setUniform("BehindSampler", (opaque != depth ? behind : surface).view(), nearest());
 			pass.setUniform("DepthSampler", depth, nearest());
 			pass.setUniform("OpaqueDepthSampler", opaque, nearest());
 			pass.setUniform("ColorSampler", color, nearest());
