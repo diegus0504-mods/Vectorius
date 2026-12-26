@@ -46,7 +46,6 @@ final class LodPass implements AutoCloseable {
 		new Std140SizeCalculator().putMat4f().putMat4f().putVec4().putVec4().putVec4().putVec4().get());
 	private final Target depth = new Target("Vectorius depth with LODs");
 	private final Target opaque = new Target("Vectorius opaque depth with LODs");
-	private final Target forUpscaler = new Target("Vectorius upscaler depth");
 
 	/** This frame, for the passes that come after. */
 	record Drawn(LodPass pass, GpuTextureView depth, GpuTextureView opaque, GpuTextureView levelDepth, GpuTextureView levelOpaque, boolean clouds, float far) {
@@ -101,14 +100,15 @@ final class LodPass implements AutoCloseable {
 
 	/** The far plane of the level cuts through the middle of the terrain. */
 	GpuTextureView upscalerDepth(GpuBuffer frame, GpuTextureView merged) {
-		forUpscaler.ensure(GpuFormat.R32_FLOAT, merged.getWidth(0), merged.getHeight(0));
-		try (RenderPass pass = upscalePass.begin(forUpscaler.view())) {
+		// The vectors and probes have finished reading opaque depth. The merged depth stays live for generation.
+		opaque.ensure(GpuFormat.R32_FLOAT, merged.getWidth(0), merged.getHeight(0));
+		try (RenderPass pass = upscalePass.begin(opaque.view())) {
 			pass.setUniform(FrameUniforms.NAME, frame);
 			pass.setUniform(UNIFORMS, uniforms.currentBuffer());
 			pass.setUniform("DepthSampler", merged, VelocityRenderer.nearest());
 			pass.draw(3, 1, 0, 0);
 		}
-		return forUpscaler.view();
+		return opaque.view();
 	}
 
 	void drawClouds(GpuTextureView velocity, GpuBuffer frame, GpuTextureView merged, GpuTextureView level) {
@@ -135,6 +135,5 @@ final class LodPass implements AutoCloseable {
 		uniforms.close();
 		depth.close();
 		opaque.close();
-		forUpscaler.close();
 	}
 }
