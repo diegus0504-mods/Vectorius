@@ -103,7 +103,6 @@ void main() {
     float nearest = -1.0;
     float farthest = 2.0;
     ivec2 front = base;
-    float closest = 1e9;
     // Narrow: what a wider one blurs, the frames that follow cannot bring back.
     vec3 across = float(base.x) + vec3(-0.5, 0.5, 1.5) - position.x;
     vec3 down = float(base.y) + vec3(-0.5, 0.5, 1.5) - position.y;
@@ -114,7 +113,6 @@ void main() {
             ivec2 at = clamp(base + ivec2(x, y), ivec2(0), last);
             vec3 shown = texelFetch(ColorSampler, at, 0).rgb;
             vec3 color = toYCoCg(shown);
-            vec2 away = vec2(base + ivec2(x, y)) + 0.5 - position;
             float weight = across[x + 1] * down[y + 1];
             vec3 light = toLight(shown);
             sum += light * weight;
@@ -129,8 +127,6 @@ void main() {
                 noise += abs(unexpected.a);
                 count += 1.0;
             }
-            vec2 onScreen = away * ratio;
-            closest = min(closest, dot(onScreen, onScreen));
             mean += color;
             square += color * color;
             low = min(low, color);
@@ -145,7 +141,8 @@ void main() {
         }
     }
     // How much of this very pixel of the screen some sample says something about.
-    float seen = exp(-1.2 * closest);
+    vec2 away = (vec2(base) + 0.5 - position) * ratio;
+    float seen = exp(-1.2 * dot(away, away));
     vec3 current = sum / weights;
     if (nearest - farthest < 0.1 * nearest) {
         front = base;
@@ -161,7 +158,9 @@ void main() {
     mean /= 9.0;
     vec3 spread = sqrt(max(square / 9.0 - mean * mean, 0.0)) * 1.5;
     // Detail smaller than a pixel surprises both ways, but a shadow that came or left, always the same way.
-    float changed = smoothstep(0.6, 0.95, abs(drift) / (noise + 1e-4)) * smoothstep(1.0, 2.0, abs(drift) / max(count, 1.0) / (0.02 + 0.5 * spread.x));
+    float together = abs(drift) / (noise + 1e-4);
+    float strength = abs(drift) / max(count, 1.0);
+    float changed = smoothstep(0.6, 0.95, together) * smoothstep(1.0, 2.0, strength / (0.02 + 0.5 * spread.x));
     float unseen = 1.0 - known / weights;
     float valid = (1.0 - unseen) * (1.0 - changed);
     vec3 slack = 0.2 * valid * (high - low) + 0.004;
@@ -183,6 +182,9 @@ void main() {
 
     float amount = past.a * valid * (1.0 - reactive) * (1.0 - 0.8 * wrong);
     float limit = mix(28.0, 3.0, clamp(speed * 0.25, 0.0, 1.0));
+    // Light that changes little by little: what was seen long ago would hold it back.
+    float changing = smoothstep(0.7, 1.0, together) * smoothstep(1.0, 2.0, strength / (0.002 + 0.2 * spread.x));
+    limit = min(limit, mix(28.0, 5.0, changing));
     amount = min(amount, limit);
     float share = max(seen, 0.02) / (amount + max(seen, 0.02));
     // Not much is known yet: rather soft than full of holes.
