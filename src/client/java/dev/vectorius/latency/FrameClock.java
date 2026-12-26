@@ -10,6 +10,8 @@ package dev.vectorius.latency;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
+import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
+import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import dev.vectorius.mixin.upscale.FrontendGpuDeviceAccessor;
 import dev.vectorius.upscale.VulkanScaler;
 import org.jspecify.annotations.Nullable;
@@ -30,6 +32,9 @@ final class FrameClock {
 	private static final int SLOTS = 8;
 	/** The clocks of the card and of the processor drift apart, some hundredths of a millisecond in this time. */
 	private static final long COMPARE_CLOCKS = 1_000_000_000L;
+	/** Minimum interval between direct GPU timestamp bias checks if the calibrated clock drifts out of causal bounds. */
+	private static final long RECALIBRATE_COOLDOWN = 5_000_000_000L;
+	private static final long CAUSAL_MARGIN = 200_000L;
 
 	private record Frame(long id, int slot, long begin, long submitted) {
 	}
@@ -40,10 +45,15 @@ final class FrameClock {
 	private int next;
 	private long offset;
 	private long compared;
+	private long calibrationBias;
+	private boolean biasMeasured;
+	private long lastRecalibrated;
 
 	/** Can be used again. */
 	void close() {
 		waiting.clear();
+		biasMeasured = false;
+		compared = 0;
 		if (queries != null) {
 			queries.close();
 			queries = null;
@@ -83,7 +93,15 @@ final class FrameClock {
 				compared = now;
 				offset = compareClocks();
 			}
-			listener.done(frame.id, frame.begin, frame.submitted, nanoseconds(value.getAsLong()) + offset);
+			long done = nanoseconds(value.getAsLong()) + offset;
+			if ((done > now + CAUSAL_MARGIN || done < frame.submitted - CAUSAL_MARGIN) && now - lastRecalibrated > RECALIBRATE_COOLDOWN) {
+				lastRecalibrated = now;
+				biasMeasured = false;
+				compared = now;
+				offset = compareClocks();
+				done = nanoseconds(value.getAsLong()) + offset;
+			}
+			listener.done(frame.id, frame.begin, frame.submitted, done);
 		}
 	}
 
@@ -92,12 +110,44 @@ final class FrameClock {
 	}
 
 	/** What to add to the time of the card. The game has this too, but asks for a clock that Windows does not have. */
-	private static long compareClocks() {
+	private long compareClocks() {
 		var vulkan = VulkanScaler.gameDevice();
 		if (vulkan == null || !vulkan.vkDevice().getCapabilities().VK_EXT_calibrated_timestamps) {
 			return ((FrontendGpuDeviceAccessor) RenderSystem.getDevice()).vectorius$backend().getTimestampCalibrationOffset();
 		}
-		return compareClocks(vulkan.vkDevice());
+		long calibrated = compareClocks(vulkan.vkDevice());
+		if (!biasMeasured) {
+			// On some drivers (observed on Windows AMD after uptime), vkGetCalibratedTimestampsEXT can carry a
+			// multi-millisecond static offset relative to vkCmdWriteTimestamp2KHR. Measure that bias directly once.
+			long direct = compareDirect(vulkan);
+			if (direct != Long.MIN_VALUE) {
+				calibrationBias = direct - compareClocks(vulkan.vkDevice());
+				calibrated = direct;
+				biasMeasured = true;
+			}
+		} else {
+			calibrated += calibrationBias;
+		}
+		return calibrated;
+	}
+
+	private static long compareDirect(VulkanDevice vulkan) {
+		VulkanCommandEncoder encoder = vulkan.createCommandEncoder();
+		// Drain pending work so the subsequent timestamp read completes in tens of microseconds.
+		encoder.getTimestampNow();
+		long best = Long.MAX_VALUE;
+		long result = Long.MIN_VALUE;
+		for (int i = 0; i < 3; i++) {
+			long before = System.nanoTime();
+			long gpu = encoder.getTimestampNow();
+			long after = System.nanoTime();
+			long took = after - before;
+			if (took < best) {
+				best = took;
+				result = before + took / 2 - nanoseconds(gpu);
+			}
+		}
+		return result;
 	}
 
 	private static long compareClocks(VkDevice device) {
