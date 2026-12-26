@@ -309,7 +309,8 @@ The built scene exaggerates the errors against the sky, because it has a wall of
 2. `temporal_upscale`, at the size of the screen: brings the picture so far to its new place and adds those corrections, instead of blending in the pixels themselves, which blurs.
 3. `temporal_present`: to the numbers of the screen.
 
-- **Change or detail**: detail smaller than a pixel surprises both ways from one pixel to the next, but a shadow or a light that changed surprises all of them the same way. That is how what was left behind is thrown away without throwing away detail. Changes too small to be thrown away only shorten the memory.
+- **Change or detail**: detail smaller than a pixel surprises both ways from one pixel to the next, but a shadow or a light that changed surprises all of them the same way. That is how what was left behind is thrown away without throwing away detail. Edges that fall in another place between two pixels can look like that too, so eight pixels a bit further away have to agree. Changes too small to be thrown away only shorten the memory.
+- **Edges of what moves**: there, half of the pixels around belong to something that moves another way, and what they say is about another place, so it is left out. Little of what is seen there is remembered, because in the next frame it may be what was behind.
 - **Half floats**: the RX 9070 XT cuts what does not fit in them instead of rounding it. In a picture that is fed back every frame, that made it up to half a step of 255 darker, so the shader rounds by itself.
 - **Light curve**: the powers of sRGB are replaced by a cubic, and the way back is made exact with two steps of Newton. With only an approximate way back the picture drifts.
 
@@ -317,12 +318,19 @@ Error without sharpness in Quality, still / walking / turning / mobs crossing (0
 
 | | Before | Now | FSR 4 |
 |---|---|---|---|
-| Vanilla, daytime | 2.5 / 3.9 / 3.1 / 3.8 | 1.7 / 2.8 / 2.4 / 2.0 | 2.6 / 3.2 / 3.1 / 2.8 |
-| BSL | 4.0 / 4.8 / 4.4 / 7.0 | 2.9 / 4.2 / 4.0 / 3.8 | 3.8 / 4.4 / 4.2 / 4.4 |
+| Vanilla, daytime | 2.5 / 3.9 / 3.1 / 3.8 | 1.7 / 2.6 / 2.4 / 1.9 | 2.6 / 3.2 / 3.0 / 2.8 |
+| BSL | 4.0 / 4.8 / 4.4 / 7.0 | 3.0 / 4.1 / 4.0 / 3.6 | 3.9 / 4.5 / 4.2 / 4.4 |
 | Complementary Reimagined | 4.1 / 5.1 / 4.7 / 5.7 | 3.2 / 4.6 / 4.3 / 3.9 | 4.1 / 4.8 / 4.6 / 4.6 |
 | Photon | 7.3 / 8.3 / 8.0 / 10.1 | 6.8 / 8.1 / 7.8 / 8.5 | 7.3 / 8.2 / 7.9 / 8.6 |
 
-In dB, which only counts how far each number is, FSR 4 is still ahead: by 0 to 1.1 with the camera still, 0.4 to 1.1 in motion and 0.4 to 1.5 with mobs crossing. The old figures of Reimagined and Photon were worked out from the same frames outside the game.
+In dB, which only counts how far each number is, FSR 4 is still ahead: by 0 to 1.1 with the camera still, 0.4 to 1.1 in motion and 0.4 to 1.5 with mobs crossing. The old figures of Reimagined and Photon were worked out from the same frames outside the game, and their new ones are from before the edges of what moves were looked after (below), like the tables above.
+
+The column of mobs crossing is the mean of the whole screen, and most of it stands still. Only in the strip that they cross, FSR 4 is still ahead, although the trail of dirty specks behind them is gone. Error, pixels with an error above 30 and dB there:
+
+| | Old upscaler | Corrects its picture | And looks after the edges | FSR 4 |
+|---|---|---|---|---|
+| BSL | 20.2 · 28.80% · 27.2 dB | 9.1 · 2.46% · 31.3 dB | 7.3 · 0.46% · 33.8 dB | 6.7 · 0.23% · 35.3 dB |
+| Vanilla, daytime | 11.5 · 8.49% · 30.0 dB | 5.8 · 1.11% · 32.4 dB | 4.4 · 0.17% · 34.5 dB | 4.6 · 0.10% · 34.9 dB |
 
 Tried and left out: more exact interpolation of the past, which makes edges ring; averaging longer in motion, which blurs; lowering the correction where it looks like noise; reading five pixels instead of nine, which is 15% cheaper but loses 0.7 dB; and allowing for the camera moving away when looking for what was hidden, which changes nothing worth it.
 
@@ -366,7 +374,7 @@ FSR 4 costs around 1.7 ms at 4K and 0.3 ms at 1080p. If the frame already takes 
 
 Limits:
 
-- **Moving shadows**: the still ground under a shadow carries the vector of the ground, as in any game, and it is the upscaler that has to notice the change of light. With the sun at about 50 times its speed (`-Pshadows`) the picture ends up 38–39 dB from the settled one in Reimagined, and 41 without upscaling: the edge of the shadow drags a little. Marking those changes in the reactive mask made everything else worse by 2–4 dB. The upscaler of Vectorius drags them more since it corrects its picture, because it remembers for longer: 37.2 and 37.8 dB in two runs, against 39.0 in both before.
+- **Moving shadows**: the still ground under a shadow carries the vector of the ground, as in any game, and it is the upscaler that has to notice the change of light. With the sun at about 50 times its speed (`-Pshadows`) the picture ends up 38–39 dB from the settled one in Reimagined, and 41 without upscaling: the edge of the shadow drags a little. Marking those changes in the reactive mask made everything else worse by 2–4 dB. The upscaler of Vectorius drags them more since it corrects its picture, because it remembers for longer: 37.2 and 37.8 dB in two runs, against 39.0 in both before. Looking after the edges of what moves did not change that (37.2 dB).
 - **Fog**: it carries no vectors of its own; it is seen with those of what is behind.
 - **Before bloom**: AMD recommends upscaling before bloom and tonemapping. With shaders that happens inside each pack, so it is done afterwards.
 - Iris's color space is only tested in sRGB.
