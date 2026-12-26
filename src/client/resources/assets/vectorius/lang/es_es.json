@@ -16,7 +16,7 @@
 	"options.vectorius.upscaler.off": "No",
 	"options.vectorius.upscaler.auto": "Automático",
 	"options.vectorius.upscaler.off.tooltip": "El juego se ve como siempre.",
-	"options.vectorius.upscaler.auto.tooltip": "La versión de FSR más nueva que tu tarjeta gráfica mueva con soltura, si su archivo está instalado y, si no, el de Vectorius.",
+	"options.vectorius.upscaler.auto.tooltip": "FSR 4 si tu tarjeta gráfica lo mueve con soltura y su archivo está instalado; si no, el de Vectorius.",
 	"options.vectorius.upscaler.fsr": "FSR 4",
 	"options.vectorius.upscaler.fsr.tooltip": "De AMD, con red neuronal. Para las Radeon RX 9000, 7000 y 6000; en las demás tarjetas usa FSR 3.1. En las 7000 y 6000 tarda bastante más y puede bajar los FPS. Necesita Vulkan y un archivo de su fabricante.",
 	"options.vectorius.upscaler.fsr3": "FSR 3.1",

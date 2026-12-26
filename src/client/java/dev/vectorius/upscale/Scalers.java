@@ -35,7 +35,8 @@ public final class Scalers {
 	/** The file it needs from its maker, or null. */
 	public static @Nullable OfficialLibrary library(Method method) {
 		return switch (method) {
-			case AUTO, FSR, FSR3 -> OfficialLibrary.FSR;
+			case AUTO -> UpscalerFeatures.hasFastFsr4() ? OfficialLibrary.FSR : null;
+			case FSR, FSR3 -> OfficialLibrary.FSR;
 			case XESS -> OfficialLibrary.XESS;
 			case DLSS -> OfficialLibrary.DLSS;
 			case OFF, BUILT_IN, FSR1 -> null;
@@ -74,7 +75,7 @@ public final class Scalers {
 		}
 		VulkanDevice device = VulkanScaler.gameDevice();
 		if (method != Method.BUILT_IN && device != null) {
-			Method best = UpscalerFeatures.hasFastFsr4() ? Method.FSR : Method.FSR3;
+			Method best = UpscalerFeatures.hasFastFsr4() ? Method.FSR : Method.BUILT_IN;
 			Method wanted = method == Method.AUTO || status(method) != Status.WORKS ? best : method;
 			if (wanted != method && method != Method.AUTO) {
 				LOG.info("{}: {}", method, status(method));
@@ -85,6 +86,7 @@ public final class Scalers {
 						case FSR3 -> new LinearLight(new FsrUpscaler(device, FfxUpscaler.FSR_3_1_6));
 						case XESS -> new LinearLight(new XessUpscaler(device));
 						case DLSS -> new DlssUpscaler(device);
+						case BUILT_IN -> new BuiltInUpscaler();
 						default -> new LinearLight(new FsrUpscaler(device, 0));
 					};
 				}
