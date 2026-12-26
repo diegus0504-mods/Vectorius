@@ -34,12 +34,18 @@ public final class MotionTracker {
 	private static final int FRAMES_BETWEEN_CLEANUPS = 256;
 
 	/** Vertices of one draw that belong to one track, or four to each of {@code quads}. */
-	private record Segment(StagedVertexBuffer.Draw draw, int start, int end, @Nullable Track track, @Nullable List<Track> quads) {
+	private static final class Segment {
+		StagedVertexBuffer.Draw draw;
+		int start;
+		int end;
+		@Nullable Track track;
+		@Nullable List<Track> quads;
 	}
 
 	private final Map<Object, ObjectTracks> objects = new HashMap<>();
 	private final Map<Object, ObjectTracks.Submission> submissions = new IdentityHashMap<>();
 	private final List<Segment> segments = new ArrayList<>();
+	private int used;
 	private final List<StagedVertexBuffer.Draw> openDraws = new ArrayList<>();
 	private int[] openStarts = new int[4];
 
@@ -79,7 +85,7 @@ public final class MotionTracker {
 		placed.clear();
 		changed.clear();
 		submissions.clear();
-		segments.clear();
+		clearSegments();
 		if (frame % FRAMES_BETWEEN_CLEANUPS == 0) {
 			objects.values().removeIf(tracks -> tracks.frame < frame - 1);
 		}
@@ -104,7 +110,7 @@ public final class MotionTracker {
 		placed.clear();
 		changed.clear();
 		submissions.clear();
-		segments.clear();
+		clearSegments();
 		current.clear();
 		previous.clear();
 		stop();
@@ -147,7 +153,7 @@ public final class MotionTracker {
 			StagedVertexBuffer.Draw draw = openDraws.get(i);
 			int end = vertices(buffer, draw);
 			if (end > openStarts[i]) {
-				segments.add(new Segment(draw, openStarts[i], end, building.draw(i), null));
+				addSegment(draw, openStarts[i], end, building.draw(i), null);
 			}
 		}
 		openDraws.clear();
@@ -177,8 +183,29 @@ public final class MotionTracker {
 		if (lastDraw != null && isTracking()) {
 			int end = vertices(buffer, lastDraw);
 			if (end - start == quads.size() * 4) {
-				segments.add(new Segment(lastDraw, start, end, null, quads));
+				addSegment(lastDraw, start, end, null, quads);
 			}
+		}
+	}
+
+	private void addSegment(StagedVertexBuffer.Draw draw, int start, int end, @Nullable Track track, @Nullable List<Track> quads) {
+		if (used == segments.size()) {
+			segments.add(new Segment());
+		}
+		Segment segment = segments.get(used++);
+		segment.draw = draw;
+		segment.start = start;
+		segment.end = end;
+		segment.track = track;
+		segment.quads = quads;
+	}
+
+	private void clearSegments() {
+		while (used > 0) {
+			Segment segment = segments.get(--used);
+			segment.draw = null;
+			segment.track = null;
+			segment.quads = null;
 		}
 	}
 
@@ -191,7 +218,7 @@ public final class MotionTracker {
 		if (!isTracking()) {
 			return;
 		}
-		for (int i = 0; i < segments.size(); i++) {
+		for (int i = 0; i < used; i++) {
 			Segment segment = segments.get(i);
 			DrawAccess draw = (DrawAccess) segment.draw;
 			if (draw.vectorius$vertexCount() == 0) {
@@ -221,7 +248,7 @@ public final class MotionTracker {
 			}
 		}
 		reader.close();
-		segments.clear();
+		clearSegments();
 		submissions.clear();
 		tracking = false;
 	}
