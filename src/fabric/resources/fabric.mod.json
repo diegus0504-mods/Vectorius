@@ -1,0 +1,21 @@
+{
+	"schemaVersion": 1,
+	"id": "vectorius",
+	"version": "${version}",
+	"name": "Vectorius",
+	"description": "Motion vectors for everything Minecraft renders, as a base for temporal upscaling.",
+	"authors": ["diegus0504"],
+	"license": "MPL-2.0",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["dev.vectorius.VectoriusFabric"],
+		"sodium:config_api_user": ["dev.vectorius.compat.sodium.SodiumMenu"]
+	},
+	"mixins": ["vectorius.mixins.json", "vectorius.sodium.mixins.json", "vectorius.iris.mixins.json", "vectorius.distanthorizons.mixins.json", "vectorius.asyncparticles.mixins.json"],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "${minecraft}",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

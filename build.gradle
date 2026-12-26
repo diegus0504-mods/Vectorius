@@ -1,0 +1,144 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
+	id 'net.neoforged.moddev' version "${moddev_version}" apply false
+}
+
+// Un subproyecto por version de Minecraft y cargador de mods: mc26.4 es el de Fabric (aqui) y neo26.4 el de NeoForge (neoforge/neoforge.gradle).
+// El codigo comun vive en /src/client; versions/<mc>/src solo contiene lo que cambia entre versiones, y en los dos sitios la carpeta
+// fabric o neoforge es lo propio de cada cargador.
+configure(subprojects.findAll { it.name.startsWith('mc') }) {
+	apply plugin: 'net.fabricmc.fabric-loom'
+	apply from: rootProject.file('gradle/test-run.gradle')
+
+	version = "${rootProject.mod_version}+mc${minecraft_version}"
+	group = 'dev.vectorius'
+	base.archivesName = 'vectorius'
+
+	loom {
+		splitEnvironmentSourceSets()
+		mods {
+			vectorius {
+				sourceSet sourceSets.main
+				sourceSet sourceSets.client
+			}
+		}
+	}
+
+	fabricApi {
+		configureTests {
+			createSourceSet = true
+			modId = 'vectorius-gametest'
+			enableGameTests = false
+			enableClientGameTests = true
+			eula = true
+		}
+	}
+
+	sourceSets {
+		client {
+			java.srcDirs rootProject.file('src/client/java'), rootProject.file('src/fabric/java'), 'src/fabric/java'
+			resources.srcDirs rootProject.file('src/client/resources'), rootProject.file('src/fabric/resources')
+			// El puente con DLSS, que lleva dentro codigo de NVIDIA (NOTICE.txt). En 26.3 no esta.
+			if (minecraft_version == '26.4') resources.srcDir rootProject.file('src/dlss/resources')
+		}
+		gametest {
+			java.srcDir rootProject.file('src/gametest/java')
+			resources.srcDir rootProject.file('src/gametest/resources')
+		}
+		test {
+			java.srcDir rootProject.file('src/test/java')
+			compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
+			runtimeClasspath += sourceSets.client.output + sourceSets.client.runtimeClasspath
+		}
+	}
+
+	dependencies {
+		minecraft "com.mojang:minecraft:${minecraft_version}"
+		implementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
+		implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+		testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+		testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	}
+
+	tasks.withType(JavaCompile).configureEach {
+		options.release = 25
+		options.encoding = 'UTF-8'
+	}
+
+	tasks.withType(ProcessResources).configureEach {
+		def props = [version: project.version, minecraft: project.minecraft_range]
+		inputs.properties props
+		filesMatching('fabric.mod.json') { expand props }
+	}
+
+	test { useJUnitPlatform() }
+
+	// Un solo jar para Fabric y NeoForge: a lo de Fabric se le suma lo que solo usa NeoForge. El resto de clases tiene que salir igual
+	// compilado contra los dos; si una cambia, es que llama a algo que uno de los cargadores modifica, y este jar fallaria en el otro.
+	tasks.named('jar') {
+		if (minecraft_version == '26.4' && !rootProject.file('src/dlss/resources/vectorius/dlss/vectorius_dlss.dll').exists()) {
+			doLast { logger.lifecycle('Sin DLSS: falta su puente, que no esta en el repositorio (docs/dlss.md).') }
+		}
+		def neoforge = project(":neo${minecraft_version}")
+		def compiled = neoforge.layout.buildDirectory.dir('classes/java/main')
+		def common = layout.buildDirectory.dir('classes/java/client')
+		dependsOn neoforge.tasks.named('classes')
+		inputs.dir(compiled)
+		from(compiled) { include '**/*NeoForge*.class' }
+		from(rootProject.file('LICENSE')) { into 'licenses'; rename { 'Vectorius.txt' } }
+		from(rootProject.file('NOTICE.txt')) { into 'licenses' }
+		from(neoforge.layout.buildDirectory.dir('resources/main')) { include 'META-INF/neoforge.mods.toml' }
+		doFirst {
+			def classes = { File root ->
+				def found = [:]
+				root.eachFileRecurse(groovy.io.FileType.FILES) { found[root.toPath().relativize(it.toPath()).toString()] = it }
+				return found
+			}
+			def ours = classes(common.get().asFile), theirs = classes(compiled.get().asFile)
+			def different = (ours.keySet() + theirs.keySet()).findAll {
+				!(it =~ /(Fabric|NeoForge)\w*(\$.*)?\.class$/) && (ours[it] == null || theirs[it] == null || ours[it].bytes != theirs[it].bytes)
+			}
+			if (different) throw new GradleException("No salen iguales en Fabric y en NeoForge: ${different}")
+		}
+	}
+
+	repositories {
+		exclusiveContent {
+			forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+			filter { includeGroup 'maven.modrinth' }
+		}
+	}
+
+	dependencies {
+		// Sodium, Iris y Distant Horizons son opcionales: solo se compila contra ellos.
+		clientCompileOnly "maven.modrinth:sodium:${test_sodium}"
+		clientCompileOnly "maven.modrinth:iris:${test_iris}"
+		clientCompileOnly "maven.modrinth:distanthorizons:${test_distanthorizons}"
+		gametestCompileOnly "maven.modrinth:sodium:${test_sodium}"
+		gametestCompileOnly "maven.modrinth:iris:${test_iris}"
+		gametestCompileOnly "maven.modrinth:distanthorizons:${test_distanthorizons}"
+		testMods().each { gametestRuntimeOnly it }
+	}
+
+	loom.runs.configureEach { run ->
+		if (name == 'clientGameTest') {
+			runDir project.projectDir.relativePath(testRunDirectory)
+			testArguments({ run.vmArg(it) }, { run.programArg(it) })
+		}
+	}
+
+	afterEvaluate {
+		tasks.named('runClientGameTest') {
+			// -PtestJava=C:/ruta/java.exe abre el juego con otro Java (25 o superior).
+			def testJava = providers.gradleProperty('testJava').orNull
+			if (testJava != null) {
+				def home = new File(testJava).parentFile.parentFile
+				javaLauncher = project.javaToolchains.launcherFor(
+					project.objects.newInstance(org.gradle.jvm.toolchain.internal.SpecificInstallationToolchainSpec, home))
+			}
+			doFirst { prepareTestRun(testRunDirectory) }
+		}
+	}
+}
+
+apply from: 'neoforge/neoforge.gradle'

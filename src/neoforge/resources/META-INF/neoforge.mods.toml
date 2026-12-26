@@ -1,0 +1,35 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MPL-2.0"
+
+[[mods]]
+modId = "vectorius"
+version = "${version}"
+displayName = "Vectorius"
+authors = "diegus0504"
+description = "Motion vectors for everything Minecraft renders, as a base for temporal upscaling."
+
+[[mixins]]
+config = "vectorius.mixins.json"
+
+[[mixins]]
+config = "vectorius.sodium.mixins.json"
+
+[[mixins]]
+config = "vectorius.iris.mixins.json"
+
+[[mixins]]
+config = "vectorius.distanthorizons.mixins.json"
+
+[[mixins]]
+config = "vectorius.asyncparticles.mixins.json"
+
+[modproperties.vectorius]
+"sodium:config_api_user" = "dev.vectorius.compat.sodium.SodiumMenu"
+
+[[dependencies.vectorius]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft}"
+ordering = "NONE"
+side = "CLIENT"

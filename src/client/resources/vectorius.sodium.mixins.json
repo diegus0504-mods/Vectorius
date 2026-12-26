@@ -1,0 +1,7 @@
+{
+	"required": false,
+	"package": "dev.vectorius.compat.sodium.mixin",
+	"plugin": "dev.vectorius.compat.sodium.SodiumMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": ["CyclingControlElementMixin", "StatefulOptionMixin"]
+}

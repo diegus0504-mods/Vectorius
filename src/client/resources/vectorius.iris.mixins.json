@@ -1,0 +1,8 @@
+{
+	"required": true,
+	"package": "dev.vectorius.compat.iris.mixin",
+	"plugin": "dev.vectorius.compat.iris.IrisMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": ["CommonUniformsMixin", "DHCompatInternalMixin", "HandRendererMixin", "IrisDhProgramMixin", "IrisMixin", "IrisRenderingPipelineAccessor", "MatrixUniformsMixin", "ProgramDirectivesAccessor", "ProgramSourceAccessor", "RenderTargetSettingsAccessor", "RenderTargetsMixin", "ShaderCreatorMixin", "ShaderPackOptionsMixin", "ShadowCompositeRendererMixin", "ShadowRendererMixin"],
+	"injectors": { "defaultRequire": 1 }
+}

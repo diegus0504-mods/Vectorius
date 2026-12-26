@@ -1,0 +1,6 @@
+# The same line endings everywhere, so that everyone builds the same jar.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.dll binary
+*.jar binary
+*.png binary

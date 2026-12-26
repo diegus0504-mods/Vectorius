@@ -1,0 +1,24 @@
+Vectorius
+Copyright (c) 2026 diegus0504
+
+If you use its code or its ideas in your own project, please say that they come from Vectorius, by diegus0504. This is a
+request, and not one more condition of the license.
+
+Vectorius is under the Mozilla Public License 2.0 (LICENSE; licenses/Vectorius.txt inside the jar), except:
+
+- shaders/core/fsr1_upscale.fsh and shaders/core/sharpen.fsh are written from AMD FidelityFX Super Resolution 1.0.
+  Copyright (c) 2021 Advanced Micro Devices, Inc. MIT license: licenses/FSR1.txt.
+
+- latency/LatencyFlex.java and latency/LatencyFlex2.java are written from LatencyFleX.
+  Copyright Tatsuyuki Ishi. Apache License 2.0: licenses/LatencyFleX.txt.
+
+- vectorius/dlss/vectorius_dlss.dll, only in the versions of the mod with DLSS, contains software provided by
+  NVIDIA Corporation, under the NVIDIA RTX SDKs License: licenses/NVIDIA-DLSS.txt. It is not open source, and may not be
+  taken out to be distributed on its own. Its other half, native/dlss, is part of Vectorius and under its license.
+  NVIDIA, NVIDIA RTX, GeForce RTX and DLSS are trademarks of NVIDIA Corporation, which does not sponsor or endorse Vectorius.
+
+- src/neoforge-gametest/java/net/fabricmc, only for the tests and not in the jar, takes the place of some classes of
+  Fabric API (Apache License 2.0).
+
+The libraries of AMD, Intel and NVIDIA that the player can download from the game are not part of Vectorius, and each has
+the license of its maker.

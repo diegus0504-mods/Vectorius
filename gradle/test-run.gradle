@@ -1,0 +1,144 @@
+// Lo que tienen en comun las pruebas en Fabric y en NeoForge: ./gradlew :mc26.4:runClientGameTest y :neo26.4:runClientGameTest con las mismas opciones.
+//   -Pbackend=vulkan|opengl -Pmods=sodium,iris,distanthorizons -Pshader=C:/ruta/pack.zip
+// Sin parametros: Minecraft sin mods y el backend que elija cada version.
+// -Pbackend_26.3=opengl tiene prioridad sobre -Pbackend en esa version.
+def backend = providers.gradleProperty("backend_${minecraft_version}").orElse(providers.gradleProperty('backend')).orNull
+def shader = providers.gradleProperty('shader').orNull
+def slot = providers.gradleProperty('slot').orNull
+def packs = (providers.gradleProperty('packs').orNull ?: '').tokenize(',')
+
+// -Pslot=2: otra carpeta de juego, para abrir varios a la vez de la misma version.
+ext.testRunDirectory = layout.buildDirectory.dir(slot == null ? 'run/clientGameTest' : "run/clientGameTest-${slot}").get().asFile
+
+/** Los mods de prueba (-Pmods=...). Su version esta en gradle.properties o en test-mods.properties, junto a el. */
+ext.testMods = {
+	def others = new Properties()
+	def file = project.file('test-mods.properties')
+	if (file.exists()) file.withInputStream { others.load(it) }
+	def found = []
+	(providers.gradleProperty('mods').orNull ?: '').tokenize(',').each {
+		def id = others.getProperty(it) ?: project.findProperty('test_' + it)
+		if (id != null) found << "maven.modrinth:${it}:${id}"
+		else logger.warn("${it} no tiene version de prueba para ${minecraft_version}")
+	}
+	// -PmodFiles=C:/ruta/a.jar,C:/ruta/b.jar para los que no estan en Modrinth.
+	(providers.gradleProperty('modFiles').orNull ?: '').tokenize(',').each { found << files(it) }
+	return found
+}
+
+ext.testArguments = { Closure vmArg, Closure programArg ->
+	vmArg '-Xmx2G'
+	if (backend != null) vmArg "-Dvectorius.test.backend=${backend}"
+	if (providers.gradleProperty('control').present) vmArg '-Dvectorius.test.control=true'
+	// -Pshifted: control negativo, vectores coherentes pero desplazados 5 cm; tambien debe suspender.
+	if (providers.gradleProperty('shifted').present) vmArg '-Dvectorius.test.shifted=true'
+	// -Pnoobjects: control negativo, la prueba de objetos debe suspender.
+	if (providers.gradleProperty('noobjects').present) vmArg '-Dvectorius.test.noobjects=true'
+	// -Pnoclouds: control negativo, las nubes sin viento deben suspender.
+	if (providers.gradleProperty('noclouds').present) vmArg '-Dvectorius.test.noclouds=true'
+	// Solo en las pruebas de precision: el terreno dice ademas que punto de que textura se ve.
+	if (!providers.gradleProperty('perf').present && !providers.gradleProperty('compare').present) vmArg '-Dvectorius.test.marks=true'
+	// -Pnoshadermotion: deja los programas del pack como estan, para comparar el coste.
+	if (providers.gradleProperty('noshadermotion').present) vmArg '-Dvectorius.shaderMotion=false'
+	// -Pnowaving: control negativo, sin el movimiento de los shaders las plantas y el agua deben suspender.
+	if (providers.gradleProperty('nowaving').present) vmArg '-Dvectorius.test.nowaving=true'
+	// -Pscenes=sky solo nubes, lluvia y nieve; -Pscenes=waving plantas y agua; -Pscenes=ground todo lo demas.
+	if (providers.gradleProperty('scenes').present) vmArg "-Dvectorius.test.scenes=${providers.gradleProperty('scenes').get()}"
+	if (providers.gradleProperty('nohand').present) vmArg '-Dvectorius.test.nohand=true'
+	// -Pperf: cientos de mobs, compara el coste con Vectorius apagado; -Pjfr=C:/ruta/x.jfr guarda un perfil.
+	if (providers.gradleProperty('perf').present) vmArg '-Dvectorius.test.perf=true'
+	if (providers.gradleProperty('jfr').present) vmArg "-XX:StartFlightRecording=filename=${providers.gradleProperty('jfr').get()},settings=profile"
+	// -Pbaseline: menu y mundo sin medir nada; -Pwithout=vectorius quita ese mod.
+	if (providers.gradleProperty('baseline').present) vmArg '-Dvectorius.test.baseline=true'
+	if (providers.gradleProperty('without').present) vmArg "-Dfabric.debug.disableModIds=${providers.gradleProperty('without').get()}"
+	// Las pruebas de vectores miden los fotogramas tal cual; -Pupscaler=auto las repite con la imagen reducida y movida.
+	vmArg "-Dvectorius.upscaler=${providers.gradleProperty('upscaler').getOrElse('off')}"
+	if (providers.gradleProperty('quality').present) vmArg "-Dvectorius.quality=${providers.gradleProperty('quality').get()}"
+	// -Pscale=72: una escala que no es de ninguna calidad.
+	if (providers.gradleProperty('scale').present) vmArg "-Dvectorius.scale=${providers.gradleProperty('scale').get()}"
+	// -Plibraries: descarga de verdad los archivos de AMD e Intel. Las demas pruebas los cogen de .artifacts/libs.
+	if (providers.gradleProperty('libraries').present) vmArg '-Dvectorius.test.libraries=true'
+	else vmArg "-Dvectorius.libraries=${rootProject.file('.artifacts/libs')}"
+	// -Pusage: ajustes, ventana de otro tamano, lluvia y Nether con el reescalador.
+	if (providers.gradleProperty('usage').present) vmArg '-Dvectorius.test.usage=true'
+	// Las demas pruebas van sin reduccion de latencia; -PlowLatency=auto la pone.
+	// La del menu no: comprueba lo que se guarda, y esto lo tapa.
+	if (!providers.gradleProperty('menu').present) vmArg "-Dvectorius.latency=${providers.gradleProperty('lowLatency').getOrElse('off')}"
+	// -Platency=1920x1080,1280x720@60,1280x720@vsync: lo que pasa desde leer el raton hasta que la grafica acaba, con cada modo.
+	if (providers.gradleProperty('latency').present) vmArg "-Dvectorius.test.latency=${providers.gradleProperty('latency').get()}"
+	// -Pways=off,latencyflex solo esos modos; -Prounds y -Psettle: cuantas veces se turnan y los ticks de espera tras cada cambio.
+	if (providers.gradleProperty('rounds').present) vmArg "-Dvectorius.test.rounds=${providers.gradleProperty('rounds').get()}"
+	if (providers.gradleProperty('settle').present) vmArg "-Dvectorius.test.settle=${providers.gradleProperty('settle').get()}"
+	// -Pmenu: con Sodium, la pagina de Vectorius en sus ajustes de video.
+	if (providers.gradleProperty('menu').present) vmArg '-Dvectorius.test.menu=true'
+	// -Prefresh: cambia ajustes, shader y dimension, y comprueba que apagar y encender el reescalador no mejora nada.
+	if (providers.gradleProperty('refresh').present) vmArg '-Dvectorius.test.refresh=true'
+	// -Pupscale: compara cada reescalador con la misma imagen dibujada con cuatro veces mas pixeles.
+	if (providers.gradleProperty('upscale').present) vmArg '-Dvectorius.test.upscale=true'
+	// -Ppainted: nubes que dibuja el propio shader; -Pnoclouds es su control negativo.
+	if (providers.gradleProperty('painted').present) vmArg '-Dvectorius.test.painted=true'
+	// -Plods: terreno de Distant Horizons mas alla de la distancia de dibujado.
+	if (providers.gradleProperty('lods').present) vmArg '-Dvectorius.test.lods=true'
+	if (providers.gradleProperty('lodSeconds').present) vmArg "-Dvectorius.test.lodSeconds=${providers.gradleProperty('lodSeconds').get()}"
+	// -Pnolods: control negativo, los LODs reciben el vector del cielo y deben suspender.
+	if (providers.gradleProperty('nolods').present) vmArg '-Dvectorius.test.nolods=true'
+	// -Pspeed: con -Pupscale, solo lo que tarda cada una a 3840x2160
+	if (providers.gradleProperty('speed').present) vmArg '-Dvectorius.test.speed=true'
+	// -Psize=2560x1440: con -Pspeed, a ese tamano en vez de 4K
+	if (providers.gradleProperty('size').present) vmArg "-Dvectorius.test.size=${providers.gradleProperty('size').get()}"
+	// -Pways=native,fsr-quality solo esas formas
+	if (providers.gradleProperty('ways').present) vmArg "-Dvectorius.test.ways=${providers.gradleProperty('ways').get()}"
+	// -Pcompare: capturas de todos los reescaladores para tools/quality.py; -Pnight de noche con luces;
+	// -Pways=signs comprueba los signos de jitter y vectores, y -Pways=jump los teletransportes.
+	if (providers.gradleProperty('compare').present) vmArg '-Dvectorius.test.quality=true'
+	// -Pframes=fsr: con generacion de fotogramas; sin nada, la propia.
+	if (providers.gradleProperty('frames').present) vmArg "-Dvectorius.frameGeneration=${providers.gradleProperty('frames').get() ?: 'built_in'}"
+	// -Pgenerator=built_in,fsr,fsr3: con -Pmiddle, quien los hace; con -Plive, solo uno.
+	if (providers.gradleProperty('generator').present) vmArg "-Dvectorius.test.generator=${providers.gradleProperty('generator').get()}"
+	// -Pnames: los objetos de la tarjeta llevan nombre, para las capas de validacion de Vulkan.
+	if (providers.gradleProperty('names').present) programArg '--renderDebugLabels'
+	// -PdirectxCheck=carpeta: la capa de depuracion de DirectX 12, con los ficheros x64 del paquete NuGet Microsoft.Direct3D.D3D12. -PdirectxGpu: tambien los shaders.
+	if (providers.gradleProperty('directxCheck').present) vmArg "-Dvectorius.directxCheck=${providers.gradleProperty('directxCheck').get()}"
+	if (providers.gradleProperty('directxGpu').present) vmArg '-Dvectorius.directxCheck.gpu=true'
+	// -Plive: los ensena de verdad y mide cuantos salen, con que regularidad y que pasa al cambiar la ventana.
+	if (providers.gradleProperty('live').present) vmArg '-Dvectorius.test.live=true'
+	if (providers.gradleProperty('full').present) vmArg '-Dvectorius.test.full=true'
+	// -Phand: con -Pmiddle, con la mano y la interfaz.
+	if (providers.gradleProperty('hand').present) vmArg '-Dvectorius.test.hand=true'
+	// -Pmiddle=off,fsr: los fotogramas generados, con esos reescaladores, para tools/middle.py.
+	if (providers.gradleProperty('middle').present) vmArg "-Dvectorius.test.middle=${providers.gradleProperty('middle').get()}"
+	// -Prival=nombre: las mismas tomas y el coste a 4K con otro mod (-PmodFiles) en vez de Vectorius, y -PrivalConfig=C:/carpeta con sus ajustes.
+	if (providers.gradleProperty('rival').present) vmArg "-Dvectorius.test.rival=${providers.gradleProperty('rival').get()}"
+	// -Pnatural=semilla: un mundo normal en vez de la escena construida.
+	if (providers.gradleProperty('natural').present) vmArg "-Dvectorius.test.natural=${providers.gradleProperty('natural').get()}"
+	if (providers.gradleProperty('night').present) vmArg '-Dvectorius.test.night=true'
+	// -Pshadows: con un shader, sombras que barren un suelo quieto.
+	if (providers.gradleProperty('shadows').present) vmArg '-Dvectorius.test.shadows=true'
+	// -Psharpness=0.5: con -Pupscale, la nitidez de todas.
+	if (providers.gradleProperty('sharpness').present) vmArg "-Dvectorius.test.sharpness=${providers.gradleProperty('sharpness').get()}"
+	if (shader != null) vmArg '-Dvectorius.test.shader=true'
+	// -Ppacks=C:/ruta/a.zip,C:/ruta/b.zip pone paquetes de recursos; el ultimo tapa a los demas.
+	if (packs) vmArg "-Dvectorius.test.packs=${packs.collect { new File(it).name }.join(',')}"
+}
+
+ext.prepareTestRun = { File runDir ->
+	if (providers.gradleProperty('rivalConfig').present) {
+		project.copy {
+			from providers.gradleProperty('rivalConfig').get()
+			into new File(runDir, 'config')
+		}
+	}
+	packs.each {
+		new File(runDir, 'resourcepacks').mkdirs()
+		new File(runDir, "resourcepacks/${new File(it).name}").bytes = new File(it).bytes
+	}
+	if (shader != null) {
+		def pack = new File(shader)
+		new File(runDir, 'shaderpacks').mkdirs()
+		new File(runDir, 'config').mkdirs()
+		new File(runDir, 'shaderpacks/pack.zip').bytes = pack.bytes
+		// -PshaderOptions=TAA=false,OTRA=1 cambia opciones del pack
+		new File(runDir, 'shaderpacks/pack.zip.txt').text = (providers.gradleProperty('shaderOptions').orNull ?: '').replace(',', '\n')
+		new File(runDir, 'config/iris.properties').text = 'shaderPack=pack.zip\nenableShaders=true\n'
+	}
+}

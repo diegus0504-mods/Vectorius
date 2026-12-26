@@ -1,0 +1,124 @@
+/*
+ * Copyright (c) 2026 diegus0504
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+package dev.vectorius.latency;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.commands.GpuQueryPool;
+import dev.vectorius.mixin.upscale.FrontendGpuDeviceAccessor;
+import dev.vectorius.upscale.VulkanScaler;
+import org.jspecify.annotations.Nullable;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.vulkan.EXTCalibratedTimestamps;
+import org.lwjgl.vulkan.VK10;
+import org.lwjgl.vulkan.VkCalibratedTimestampInfoEXT;
+import org.lwjgl.vulkan.VkDevice;
+
+import java.nio.LongBuffer;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.OptionalLong;
+
+/** When each frame began, was given to the card and was done, all in the time of {@link System#nanoTime}. */
+final class FrameClock {
+	/** More than the game ever has waiting. */
+	private static final int SLOTS = 8;
+	/** The clocks of the card and of the processor drift apart, some hundredths of a millisecond in this time. */
+	private static final long COMPARE_CLOCKS = 1_000_000_000L;
+
+	private record Frame(long id, int slot, long begin, long submitted) {
+	}
+
+	private final ArrayDeque<Frame> waiting = new ArrayDeque<>();
+	private final long[] lastValues = new long[SLOTS];
+	private @Nullable GpuQueryPool queries;
+	private int next;
+	private long offset;
+	private long compared;
+
+	/** Can be used again. */
+	void close() {
+		waiting.clear();
+		if (queries != null) {
+			queries.close();
+			queries = null;
+		}
+	}
+
+	FrameClock() {
+		Arrays.fill(lastValues, Long.MIN_VALUE);
+	}
+
+	/** Right before the work of a frame is given to the card, as the last thing in it. */
+	void submit(long frame, long begin) {
+		if (waiting.size() == SLOTS) {
+			return;
+		}
+		if (queries == null) {
+			queries = RenderSystem.getDevice().createTimestampQueryPool(SLOTS);
+		}
+		RenderSystem.getDevice().createCommandEncoder().writeTimestamp(queries, next);
+		waiting.add(new Frame(frame, next, begin, System.nanoTime()));
+		next = (next + 1) % SLOTS;
+	}
+
+	/** Tells about all that the card has finished since the last time. */
+	void collect(LowLatency.Listener listener) {
+		while (!waiting.isEmpty()) {
+			Frame frame = waiting.getFirst();
+			OptionalLong value = queries.getValue(frame.slot);
+			// Until the card gets to it, what is there may be the value of an old frame.
+			if (value.isEmpty() || value.getAsLong() == lastValues[frame.slot]) {
+				return;
+			}
+			waiting.removeFirst();
+			lastValues[frame.slot] = value.getAsLong();
+			long now = System.nanoTime();
+			if (compared == 0 || now - compared > COMPARE_CLOCKS) {
+				compared = now;
+				offset = compareClocks();
+			}
+			listener.done(frame.id, frame.begin, frame.submitted, nanoseconds(value.getAsLong()) + offset);
+		}
+	}
+
+	private static long nanoseconds(long value) {
+		return (long) (value * (double) RenderSystem.getDevice().getDeviceInfo().timestampPeriod());
+	}
+
+	/** What to add to the time of the card. The game has this too, but asks for a clock that Windows does not have. */
+	private static long compareClocks() {
+		var vulkan = VulkanScaler.gameDevice();
+		if (vulkan == null || !vulkan.vkDevice().getCapabilities().VK_EXT_calibrated_timestamps) {
+			return ((FrontendGpuDeviceAccessor) RenderSystem.getDevice()).vectorius$backend().getTimestampCalibrationOffset();
+		}
+		return compareClocks(vulkan.vkDevice());
+	}
+
+	private static long compareClocks(VkDevice device) {
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			VkCalibratedTimestampInfoEXT.Buffer clock = VkCalibratedTimestampInfoEXT.calloc(1, stack);
+			clock.get(0).sType$Default().timeDomain(EXTCalibratedTimestamps.VK_TIME_DOMAIN_DEVICE_EXT);
+			LongBuffer value = stack.mallocLong(1);
+			LongBuffer deviation = stack.mallocLong(1);
+			long best = Long.MAX_VALUE;
+			long result = 0;
+			// The answer is from some moment during the call: the shorter the call, the better it is known.
+			for (int i = 0; i < 3; i++) {
+				long before = System.nanoTime();
+				int error = EXTCalibratedTimestamps.vkGetCalibratedTimestampsEXT(device, clock, value, deviation);
+				long took = System.nanoTime() - before;
+				if (error == VK10.VK_SUCCESS && took < best) {
+					best = took;
+					result = before + took / 2 - nanoseconds(value.get(0));
+				}
+			}
+			return result;
+		}
+	}
+}

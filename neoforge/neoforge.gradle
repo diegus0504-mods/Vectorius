@@ -1,0 +1,115 @@
+// Los subproyectos de NeoForge, uno por version de Minecraft. El codigo es el mismo que en Fabric salvo src/neoforge.
+configure(subprojects.findAll { it.name.startsWith('neo') }) {
+	apply plugin: 'net.neoforged.moddev'
+	apply from: rootProject.file('gradle/test-run.gradle')
+
+	version = "${rootProject.mod_version}+mc${minecraft_version}"
+	group = 'dev.vectorius'
+	// Aqui solo se compila y se prueba: el jar, comun a los dos cargadores, lo hace el proyecto de Fabric.
+	tasks.named('jar') { enabled = false }
+
+	def ofVersion = { rootProject.file("versions/${minecraft_version}/${it}") }
+
+	// El sistema de pruebas de Fabric solo existe para Fabric: se compila aqui desde sus fuentes, menos las tres clases que
+	// hablan con su cargador, que estan en src/neoforge-gametest. Asi las pruebas son las mismas en los dos sitios.
+	repositories {
+		exclusiveContent {
+			forRepository { maven { url = 'https://maven.fabricmc.net/' } }
+			filter { includeGroup 'net.fabricmc.fabric-api' }
+		}
+	}
+	configurations { fabricGametest { transitive = false } }
+	dependencies { fabricGametest "net.fabricmc.fabric-api:fabric-client-gametest-api-v1:${fabric_gametest_version}:sources@jar" }
+	def harness = layout.buildDirectory.dir('fabric-gametest')
+	def unpackHarness = tasks.register('unpackFabricGametest', Sync) {
+		inputs.file rootProject.file('neoforge/neoforge.gradle')
+		from { zipTree(configurations.fabricGametest.singleFile) }
+		include 'net/**', '*.mixins.json'
+		exclude '**/FabricClientGameTestImpl.java', '**/FabricClientGameTestRunner.java', '**/ClientGameTestMixinConfigPlugin.java'
+		// NeoForge ya tiene KeyMapping.getKey(), igual que el que anade uno de sus mixins.
+		filesMatching('*.mixins.json') { filter { it.contains('"plugin"') ? '' : it.replace('"requireAnnotations": true', '"requireAnnotations": false') } }
+		eachFile { it.path = (it.name.endsWith('.java') ? 'java/' : 'resources/') + it.path }
+		includeEmptyDirs = false
+		into harness
+	}
+	def harnessFiles = { files(harness.map { dir -> dir.dir(it) }) { builtBy unpackHarness } }
+
+	sourceSets {
+		main {
+			java.srcDirs = [rootProject.file('src/client/java'), rootProject.file('src/neoforge/java'), ofVersion('src/client/java'), ofVersion('src/neoforge/java')]
+			resources.srcDirs = [rootProject.file('src/client/resources'), rootProject.file('src/neoforge/resources'), ofVersion('src/client/resources')]
+			if (minecraft_version == '26.4') resources.srcDir rootProject.file('src/dlss/resources')
+		}
+		gametest {
+			java.srcDirs = [rootProject.file('src/gametest/java'), rootProject.file('src/neoforge-gametest/java'), harnessFiles('java')]
+			resources.srcDirs = [rootProject.file('src/gametest/resources'), rootProject.file('src/neoforge-gametest/resources'), harnessFiles('resources')]
+			resources.exclude 'fabric.mod.json'
+			compileClasspath += sourceSets.main.output
+			runtimeClasspath += sourceSets.main.output
+		}
+	}
+
+	neoForge {
+		version = neoforge_version
+		addModdingDependenciesTo(sourceSets.gametest)
+		// Dos clases que abre el sistema de pruebas; el mod no las usa y su jar no lleva este fichero.
+		accessTransformers.from rootProject.file('src/neoforge-gametest/resources/META-INF/accesstransformer.cfg')
+		mods {
+			vectorius { sourceSet sourceSets.main }
+			vectorius_gametest { sourceSet sourceSets.gametest }
+		}
+		runs {
+			clientGameTest {
+				client()
+				sourceSet = sourceSets.gametest
+				loadedMods = [mods.vectorius, mods.vectorius_gametest]
+				gameDirectory = testRunDirectory
+				// Al fallar, NeoForge espera a que se cierre un aviso; sin ventanas termina.
+				systemProperty 'java.awt.headless', 'true'
+				testArguments({ jvmArgument(it.toString()) }, { programArgument(it.toString()) })
+			}
+		}
+	}
+
+	repositories {
+		exclusiveContent {
+			forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+			filter { includeGroup 'maven.modrinth' }
+		}
+	}
+
+	dependencies {
+		// Sodium, Iris y Distant Horizons son opcionales: solo se compila contra ellos.
+		[main: 'compileOnly', gametest: 'gametestCompileOnly'].values().each {
+			add(it, "maven.modrinth:sodium:${compile_sodium}")
+			add(it, "maven.modrinth:iris:${compile_iris}")
+			add(it, "maven.modrinth:distanthorizons:${test_distanthorizons}")
+		}
+		testMods().each { gametestRuntimeOnly it }
+	}
+
+	tasks.withType(JavaCompile).configureEach {
+		options.release = 25
+		options.encoding = 'UTF-8'
+	}
+
+	tasks.withType(ProcessResources).configureEach {
+		def props = [version: project.version, minecraft: project.minecraft_range]
+		inputs.properties props
+		filesMatching('META-INF/neoforge.mods.toml') { expand props }
+	}
+
+	afterEvaluate {
+		tasks.named('runClientGameTest') {
+			doFirst {
+				prepareTestRun(testRunDirectory)
+				// La pantalla de carga de NeoForge se dibuja antes de que exista lo que el sistema de pruebas pone en la ventana.
+				// -PearlyScreen la deja, para comprobar que Vectorius convive con ella.
+				def config = new File(testRunDirectory, 'config/fml.toml')
+				config.parentFile.mkdirs()
+				def lines = config.exists() ? config.readLines().findAll { !it.startsWith('earlyWindowControl') } : []
+				config.text = (["earlyWindowControl = ${providers.gradleProperty('earlyScreen').present}"] + lines).join('\n') + '\n'
+			}
+		}
+	}
+}

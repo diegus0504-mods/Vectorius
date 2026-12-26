@@ -1,0 +1,14 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "All rights reserved"
+
+[[mods]]
+modId = "vectorius_gametest"
+version = "1.0.0"
+displayName = "Vectorius tests"
+
+[[mixins]]
+config = "vectorius-gametest.mixins.json"
+
+[[mixins]]
+config = "fabric-client-gametest-api-v1.mixins.json"

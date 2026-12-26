@@ -1,0 +1,9 @@
+.gradle/
+build/
+run/
+.artifacts/
+*.log
+.idea/
+
+# Contains code of NVIDIA that may not be distributed on its own. See docs/dlss.md.
+src/dlss/resources/vectorius/dlss/*.dll

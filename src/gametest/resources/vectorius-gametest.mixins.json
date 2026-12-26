@@ -1,0 +1,7 @@
+{
+	"required": true,
+	"package": "dev.vectorius.test.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": ["PreferredGraphicsApiMixin", "FrameTimerMixin", "VelocityRendererMixin", "MotionTrackerMixin", "ParticleAccessor", "CloudRendererMixin", "SingleQuadParticleMixin", "IrisTimerMixin", "IrisSunMixin", "LightFlickerMixin", "FramePathMixin", "PollTimeMixin", "LowLatencyAccessor"],
+	"injectors": { "defaultRequire": 1 }
+}

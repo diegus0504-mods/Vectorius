@@ -1,0 +1,8 @@
+{
+	"required": false,
+	"package": "dev.vectorius.compat.asyncparticles.mixin",
+	"plugin": "dev.vectorius.compat.asyncparticles.AsyncParticlesMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": ["GpuParticleBehaviorMixin"],
+	"injectors": { "defaultRequire": 0 }
+}
