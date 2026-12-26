@@ -35,13 +35,14 @@ final class SyncPacer implements FramePacer {
 	private static final long MAX_ERROR = 25_000_000L;
 	private static final long MAX_FRAME_TIME = 50_000_000L;
 	private static final int WORK_WINDOW = 64;
-	private static final int DRAIN_COOLDOWN = 30;
+	private static final int DRAIN_COOLDOWN = 60;
+	private static final int DRAIN_STREAK = 4;
 	private static final long MIN_SPARE = 250_000L;
 	private static final long MAX_SPARE_FLOOR = 500_000L;
 	private static final long INITIAL_SPARE = 600_000L;
-	private static final long INITIAL_MARGIN = 550_000L;
-	private static final long MIN_MARGIN = 300_000L;
-	private static final long MAX_MARGIN = 2_000_000L;
+	private static final long INITIAL_MARGIN = 450_000L;
+	private static final long MIN_MARGIN = 150_000L;
+	private static final long MAX_MARGIN = 1_500_000L;
 
 	private static final class Frame {
 		final long id;
@@ -77,7 +78,7 @@ final class SyncPacer implements FramePacer {
 	private long spare = INITIAL_SPARE;
 	private long margin = INITIAL_MARGIN;
 	private long smoothedBudget;
-	private long recentAcquireWait;
+	private int blockedStreak;
 	private int drainCooldown;
 	private boolean vsyncAlignedBefore;
 
@@ -91,24 +92,28 @@ final class SyncPacer implements FramePacer {
 			long period = sync.period();
 			long vblank = sync.vblank();
 			if (period > 0 && vblank > 0 && Math.max(processor.get(), card.get()) < period * 0.97) {
-				long rawBudget = Math.min((long) (period * 1.30), highWork() + margin);
+				long workEst = Math.round(processor.get() + card.get());
+				long rawBudget = Math.min(period - 100_000L, Math.max(workEst, highWork()) + margin);
 				smoothedBudget = smoothedBudget == 0 ? rawBudget
-					: smoothedBudget + Math.round((rawBudget - smoothedBudget) * (rawBudget > smoothedBudget ? 0.25 : BUDGET_SMOOTH));
+					: smoothedBudget + Math.round((rawBudget - smoothedBudget) * BUDGET_SMOOTH);
 				long budget = smoothedBudget;
 				long drain = 0;
 				if (!vsyncAlignedBefore) {
 					drain = period;
 					drainCooldown = DRAIN_COOLDOWN;
-					recentAcquireWait = 0;
+					blockedStreak = 0;
+					workCount = 0;
+					workNext = 0;
 				} else if (drainCooldown > 0) {
 					drainCooldown--;
-				} else if (recentAcquireWait > period / 4) {
+				} else if (blockedStreak >= DRAIN_STREAK) {
 					drain = period;
 					drainCooldown = DRAIN_COOLDOWN;
-					recentAcquireWait = 0;
+					blockedStreak = 0;
 				}
+				// Advance strictly one refresh at a time unless now itself has already passed the next VBlank.
+				long minVb = !vsyncAlignedBefore ? now + budget + period : Math.max(lastVBlankTarget + period / 2, now) + drain;
 				vsyncAlignedBefore = true;
-				long minVb = Math.max(lastVBlankTarget + period / 2, now + budget - 100_000L) + drain;
 				long k = Math.ceilDiv(minVb - vblank, period);
 				long vb = vblank + k * period;
 				long target = Math.max(now, vb - budget);
@@ -121,6 +126,7 @@ final class SyncPacer implements FramePacer {
 		}
 		vsyncAlignedBefore = false;
 		smoothedBudget = 0;
+		blockedStreak = 0;
 
 		// CPU-bound without VSync: nothing queues in front of the card, so never hold the CPU back.
 		if (measured && processor.get() > card.get() * 1.03) {
@@ -177,7 +183,12 @@ final class SyncPacer implements FramePacer {
 		}
 		Frame ended = running.removeFirst();
 		long cpu = Math.clamp(submitted - ended.begin - ended.acquireWait, 0, MAX_FRAME_TIME);
-		recentAcquireWait = Math.max(recentAcquireWait / 2, ended.acquireWait);
+		long period = sync.period();
+		if (period > 0 && ended.acquireWait > period / 2) {
+			blockedStreak++;
+		} else {
+			blockedStreak = 0;
+		}
 		if (processor.get() > 0) {
 			processorDev.update(Math.abs(cpu - processor.get()));
 		}
@@ -205,7 +216,9 @@ final class SyncPacer implements FramePacer {
 			}
 			if (ended.targetVBlank > 0) {
 				if (done > ended.targetVBlank) {
-					margin = Math.min(MAX_MARGIN, margin + 150_000L);
+					margin = Math.min(MAX_MARGIN, margin + 80_000L);
+				} else if (waiting > 150_000L) {
+					margin = Math.max(MIN_MARGIN, margin - Math.min(60_000L, waiting / 4));
 				} else if (ended.targetVBlank - done > margin + 250_000L) {
 					margin = Math.max(MIN_MARGIN, margin - 3_000L);
 				}
@@ -224,10 +237,10 @@ final class SyncPacer implements FramePacer {
 
 	private long highWork() {
 		if (workCount < 8) {
-			return Math.round(processor.get() + card.get() + 2.0 * (processorDev.get() + cardDev.get()));
+			return Math.round(processor.get() + card.get() + processorDev.get() + cardDev.get());
 		}
 		System.arraycopy(workWindow, 0, scratch, 0, workCount);
 		Arrays.sort(scratch, 0, workCount);
-		return scratch[(int) (0.95 * (workCount - 1))];
+		return scratch[(int) (0.85 * (workCount - 1))];
 	}
 }

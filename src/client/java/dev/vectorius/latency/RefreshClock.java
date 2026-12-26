@@ -185,7 +185,7 @@ final class RefreshClock implements SyncPacer.Sync {
 			} else {
 				long k = Math.round((double) (measured - vblank) / p);
 				long predicted = vblank + k * p;
-				vblank = predicted + (measured - predicted) / 4;
+				vblank = predicted + (measured - predicted) / 8;
 			}
 			return true;
 		} catch (Throwable ignored) {
