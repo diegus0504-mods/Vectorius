@@ -95,8 +95,12 @@ public final class MovedQuadsPass {
 
 	/** Keeps what {@code target} holds and starts {@code depth} empty. */
 	public RenderPass begin(GpuTextureView target, GpuTextureView depth) {
+		return begin(target, depth, true);
+	}
+
+	public RenderPass begin(GpuTextureView target, GpuTextureView depth, boolean clearDepth) {
 		RenderPass pass = RenderSystem.getDevice().createCommandEncoder()
-			.createRenderPass(() -> "Vectorius " + name, target, Optional.empty(), depth, OptionalDouble.of(0));
+			.createRenderPass(() -> "Vectorius " + name, target, Optional.empty(), depth, clearDepth ? OptionalDouble.of(0) : OptionalDouble.empty());
 		if (packPipeline == null || IrisDepth.current() != null) {
 			pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
 			return pass;

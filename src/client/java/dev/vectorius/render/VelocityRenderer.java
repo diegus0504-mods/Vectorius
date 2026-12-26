@@ -74,6 +74,7 @@ public final class VelocityRenderer {
 		layout("DepthSampler", "BeforeHandSampler", "AfterHandSampler", "TranslucentMotionSampler", "OpaqueMotionSampler"));
 	private final MovedQuadsPass objectPass = new MovedQuadsPass("object_velocity", GpuFormat.RG16_FLOAT, layout("DepthSampler"));
 	private final MovedQuadsPass cloudPass = MovedQuadsPass.clouds("object_velocity", GpuFormat.RG16_FLOAT, layout("DepthSampler"));
+	private final MovedQuadsPass weatherOnDepth = MovedQuadsPass.weather("weather_on_depth", GpuFormat.R8_UNORM, layout("WeatherSampler"));
 	private final MovedQuadsPass weatherPass = MovedQuadsPass.weather("weather_opacity", GpuFormat.R8_UNORM, layout("DepthSampler", "WeatherSampler"));
 	private final MovedQuadsPass changedPass = new MovedQuadsPass("changed", GpuFormat.R8_UNORM, layout("DepthSampler"));
 	private final MovedQuadsPass notReactivePass = new MovedQuadsPass("not_reactive", GpuFormat.R8_UNORM, layout("DepthSampler"));
@@ -373,9 +374,16 @@ public final class VelocityRenderer {
 		if (exactWeather) {
 			encoder.clearColorTexture(weatherOpacity.texture(), NOTHING);
 			objectPassDepth.ensure(GpuFormat.D32_FLOAT, main.width, main.height);
-			try (RenderPass pass = weatherPass.begin(weatherOpacity.view(), objectPassDepth.view())) {
+			// A depth test saves a fetch for every overlapping column of rain. The merged LOD depth is a color texture.
+			boolean copy = lods == null && main.getDepthTexture().getFormat() == GpuFormat.D32_FLOAT;
+			if (copy) {
+				encoder.copyTextureToTexture(main.getDepthTexture(), objectPassDepth.texture(), 0, 0, 0, 0, 0, main.width, main.height);
+			}
+			try (RenderPass pass = (copy ? weatherOnDepth : weatherPass).begin(weatherOpacity.view(), objectPassDepth.view(), !copy)) {
 				pass.setUniform(FrameUniforms.NAME, frame);
-				pass.setUniform("DepthSampler", depth, nearest());
+				if (!copy) {
+					pass.setUniform("DepthSampler", depth, nearest());
+				}
 				weather.draw(pass);
 			}
 		}
