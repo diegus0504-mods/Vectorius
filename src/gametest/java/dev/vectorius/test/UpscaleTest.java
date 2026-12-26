@@ -69,8 +69,11 @@ public final class UpscaleTest implements FabricClientGameTest {
 				settings.setGenerateStructures(false);
 			});
 		}
-		try (TestSingleplayerContext world = builder.create()) {
-			if (seed == null) {
+		boolean map = Boolean.getBoolean("vectorius.test.map");
+		try (TestSingleplayerContext world = map ? TestScene.map(context) : builder.create()) {
+			if (map) {
+				context.waitTicks(500);
+			} else if (seed == null) {
 				TestScene.build(world);
 			} else {
 				TestScene.natural(context, world);

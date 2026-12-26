@@ -82,6 +82,7 @@ public final class Upscaler {
 	private int frame;
 	private long lastTime;
 	private boolean reset = true;
+	private final Retry retry = new Retry();
 	private boolean stale;
 	private WeakReference<Object> pipeline = new WeakReference<>(null);
 	private float verticalFov = 1;
@@ -234,6 +235,7 @@ public final class Upscaler {
 				throw e;
 			}
 			LOG.error("{} failed, going on without it", methodName(), e);
+			retry.failed(now);
 			replace(new BuiltInUpscaler());
 			method.upscale(inputs);
 		}
@@ -301,12 +303,16 @@ public final class Upscaler {
 
 	/** After changing the settings. */
 	public void settingsChanged() {
+		retry.reset();
 		startOver();
 		PackAntiAliasing.refresh();
 	}
 
 	private Scaler method() {
-		if (method == null || created != settings.method) {
+		if (created != settings.method) {
+			retry.reset();
+		}
+		if (method == null || created != settings.method || retry.isDue(System.nanoTime())) {
 			created = settings.method;
 			replace(Scalers.create(created));
 		}

@@ -1,4 +1,9 @@
-# Vectorius
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img src="docs/images/logo-light.svg" alt="Vectorius" width="420">
+  </picture>
+</p>
 
 **Upscaling and frame generation for Minecraft, with or without shaders.** The game draws fewer pixels and Vectorius rebuilds the picture at the size of your screen, with FSR 4, FSR 3.1, XeSS, DLSS or its own upscaler.
 
@@ -13,7 +18,7 @@ A client mod for **Fabric and NeoForge**, in a single jar, for Minecraft **26.4.
 Modern upscalers need to know where every pixel was in the previous frame. Minecraft does not say, so Vectorius works it out for everything it draws: terrain, mobs and their animations, held items, particles, clouds, water and what is behind it, the leaves and waves that shaders move, and the distant terrain of Distant Horizons.
 
 - **Works with shader packs as they are.** No patches, and nothing made for one pack in particular. Tested with BSL, Complementary Reimagined and Unbound, Photon, Bliss, Solas, Rethinking Voxels and Eclipse.
-- **Works with other mods.** Sodium, Iris, Distant Horizons, and some 30 visual mods and 13 resource packs tested.
+- **Works with other mods.** Sodium, Iris, Distant Horizons, and some 30 visual mods and 12 resource packs tested.
 - **Frame generation** that shows a picture between every two of the game.
 - **Lower latency**, with LatencyFleX on any card.
 
@@ -48,16 +53,16 @@ Frame generation needs Vulkan. It can be done by Vectorius, FSR, XeSS or DLSS (u
 
 ## What to expect
 
-Milliseconds per frame at 4K on a Radeon RX 9070 XT (less is better):
+At 4K, going from no upscaling to Quality already gives a good part of what there is to gain:
 
-| | Without upscaling | FSR 4 Quality | FSR 4 Performance | Vectorius Performance |
-|---|---|---|---|---|
-| Rethinking Voxels | 10.5 | 7.1 | 5.6 | 4.3 |
-| Bliss | 5.5 | 4.5 | 3.7 | 2.3 |
-| Photon | 5.1 | 4.3 | 3.6 | 2.2 |
-| Complementary Unbound | 4.7 | 3.9 | 3.3 | 2.0 |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/performance-dark.svg">
+  <img src="docs/images/performance-light.svg" alt="FPS at 4K without upscaling, with FSR 4 in Quality and with the upscaler of Vectorius in Quality. Rethinking Voxels: 41, 63 and 71. Complementary Unbound: 131, 175 and 234. Bliss: 126, 161 and 194. Photon: 136, 165 and 199. BSL: 156, 170 and 192.">
+</picture>
 
-- **It only helps if the graphics card is the limit.** If the processor is, or the game already runs at hundreds of FPS, there is little to gain.
+FSR 4 costs more than the upscaler of Vectorius and gives the better picture, above all in motion. Measured at the "Stand and look this way" sign of [Minecraft Benchmark v3](https://www.planetminecraft.com/project/minecraft-benchmark-v3/), a map with hundreds of animals and fires, converted to 26.4.
+
+- **It only helps if the graphics card is the limit.** If the processor is, or the game already runs at hundreds of FPS, there is little to gain and it can even be slower: without shaders, that same place went from 448 to 339 FPS with FSR 4.
 - **Some shaders cost the same at any resolution**, such as large shadow maps and voxels. F7 tells you when that is the problem.
 - **Frame generation makes the game look smoother, not respond faster.** It adds some latency, so use it from about 60 FPS on.
 
@@ -79,7 +84,7 @@ With Java 25 in `JAVA_HOME`:
 
 The jars end up in `versions/<minecraft>/build/libs`. DLSS needs [one more step](docs/dlss.md); without it everything else works.
 
-How it works, all the measurements and how to run the tests are in the [technical notes](docs/notas-tecnicas.md), in Spanish.
+How it works, all the measurements and how to run the tests are in the [technical notes](docs/technical-notes.md).
 
 ## License
 

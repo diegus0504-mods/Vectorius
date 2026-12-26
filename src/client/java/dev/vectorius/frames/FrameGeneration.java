@@ -18,6 +18,7 @@ import dev.vectorius.latency.VendorPacer;
 import dev.vectorius.mixin.upscale.RenderTargetAccessor;
 import dev.vectorius.render.Target;
 import dev.vectorius.upscale.GpuTimer;
+import dev.vectorius.upscale.Retry;
 import dev.vectorius.upscale.Scalers;
 import it.unimi.dsi.fastutil.longs.LongList;
 import net.minecraft.client.Minecraft;
@@ -70,6 +71,7 @@ public final class FrameGeneration {
 	private boolean supported;
 	private boolean broken;
 	private boolean xessBroken;
+	private final Retry retry = new Retry();
 
 	/** Whether the window can show them, by one way or another. Not while the game draws with OpenGL or shows its frames through DXGI. */
 	public boolean isAvailable() {
@@ -218,6 +220,7 @@ public final class FrameGeneration {
 					throw e;
 				}
 				LOG.error("{} failed, going on without it", generator.name(), e);
+				retry.failed(System.nanoTime());
 				replace(new Interpolator());
 			}
 			timer.end();
@@ -229,7 +232,10 @@ public final class FrameGeneration {
 		if (wanted == FrameMethod.OFF) {
 			wanted = FrameMethod.BUILT_IN;
 		}
-		if (generator == null || created != wanted) {
+		if (created != wanted) {
+			retry.reset();
+		}
+		if (generator == null || created != wanted || retry.isDue(System.nanoTime())) {
 			created = wanted;
 			replace(Generators.create(wanted));
 		}

@@ -27,7 +27,7 @@ ext.testMods = {
 }
 
 ext.testArguments = { Closure vmArg, Closure programArg ->
-	vmArg '-Xmx2G'
+	vmArg providers.gradleProperty('map').present ? '-Xmx4G' : '-Xmx2G'
 	if (backend != null) vmArg "-Dvectorius.test.backend=${backend}"
 	if (providers.gradleProperty('control').present) vmArg '-Dvectorius.test.control=true'
 	// -Pshifted: control negativo, vectores coherentes pero desplazados 5 cm; tambien debe suspender.
@@ -82,6 +82,9 @@ ext.testArguments = { Closure vmArg, Closure programArg ->
 	if (providers.gradleProperty('lodSeconds').present) vmArg "-Dvectorius.test.lodSeconds=${providers.gradleProperty('lodSeconds').get()}"
 	// -Pnolods: control negativo, los LODs reciben el vector del cielo y deben suspender.
 	if (providers.gradleProperty('nolods').present) vmArg '-Dvectorius.test.nolods=true'
+	// -Pmap=C:/carpeta: con -Pupscale, un mundo hecho por otros y ya convertido a esta version; -Pview=x,y,z,giro,inclinacion desde donde se mira.
+	if (providers.gradleProperty('map').present) vmArg '-Dvectorius.test.map=true'
+	if (providers.gradleProperty('view').present) vmArg "-Dvectorius.test.view=${providers.gradleProperty('view').get()}"
 	// -Pspeed: con -Pupscale, solo lo que tarda cada una a 3840x2160
 	if (providers.gradleProperty('speed').present) vmArg '-Dvectorius.test.speed=true'
 	// -Psize=2560x1440: con -Pspeed, a ese tamano en vez de 4K
@@ -122,6 +125,13 @@ ext.testArguments = { Closure vmArg, Closure programArg ->
 }
 
 ext.prepareTestRun = { File runDir ->
+	if (providers.gradleProperty('map').present) {
+		project.delete(new File(runDir, 'saves/map'))
+		project.copy {
+			from providers.gradleProperty('map').get()
+			into new File(runDir, 'saves/map')
+		}
+	}
 	if (providers.gradleProperty('rivalConfig').present) {
 		project.copy {
 			from providers.gradleProperty('rivalConfig').get()

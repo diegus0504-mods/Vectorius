@@ -61,6 +61,8 @@ public final class FramePath {
 	private static int seen = -1;
 
 	private static Vec3 home = new Vec3(0.5, -58, -6);
+	private static float homeYaw;
+	private static float homePitch = 8;
 	private static final Map<Entity, Vec3> crossing = new HashMap<>();
 
 	private FramePath() {
@@ -97,6 +99,12 @@ public final class FramePath {
 	/** Where all of them end. */
 	public static void setHome(double x, double y, double z) {
 		home = new Vec3(x, y, z);
+	}
+
+	/** And what they look at. */
+	public static void setView(float yaw, float pitch) {
+		homeYaw = yaw;
+		homePitch = pitch;
 	}
 
 	/** The camera stands still and the sun moves this much every frame, 1 being a day. It ends that far from where it always is. */
@@ -144,7 +152,7 @@ public final class FramePath {
 		double x = home.x;
 		double z = home.z;
 		float yaw = 0;
-		float pitch = 8;
+		float pitch = homePitch;
 		switch (shot) {
 			case CROSS -> crossing.forEach((entity, at) -> {
 				entity.setPos(at.x + left * 0.08, at.y, at.z);
@@ -171,6 +179,7 @@ public final class FramePath {
 				}
 			}
 		}
+		yaw += homeYaw;
 		player.setPos(x, home.y, z);
 		player.setYRot(yaw);
 		player.setXRot(pitch);
