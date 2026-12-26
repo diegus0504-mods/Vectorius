@@ -322,7 +322,7 @@ public final class FrameGeneration {
 	}
 
 	/** At the beginning of a frame. */
-	public Taken take(VulkanDevice device, long surface, long swapchain, LongList images, int format, int width, int height) {
+	public Taken take(VulkanDevice device, long surface, long swapchain, LongList images, int format, int width, int height, boolean vsync) {
 		if (display != null && (display.failure() != null || display.isOutdated())) {
 			Throwable failure = display.failure();
 			boolean xess = display instanceof XessDisplay;
@@ -351,7 +351,9 @@ public final class FrameGeneration {
 		}
 		if (display == null) {
 			try {
-				display = new Presenter(new Presenter.Surface(device, surface, swapchain, images.toLongArray(), format, width, height));
+				float hz = refresh > 0 ? refresh : readRefresh();
+				long refreshNanos = hz > 0 ? Math.round(1e9 / hz) : 0;
+				display = new Presenter(new Presenter.Surface(device, surface, swapchain, images.toLongArray(), format, width, height, vsync, refreshNanos));
 			} catch (RuntimeException e) {
 				LOG.error("Could not show pictures between frames", e);
 				broken = true;

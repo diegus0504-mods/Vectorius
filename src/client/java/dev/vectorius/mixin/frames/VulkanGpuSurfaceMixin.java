@@ -67,6 +67,9 @@ abstract class VulkanGpuSurfaceMixin {
 	private boolean vectorius$taken;
 
 	@Unique
+	private boolean vectorius$vsync;
+
+	@Unique
 	private long vectorius$window;
 
 	@Shadow
@@ -81,7 +84,8 @@ abstract class VulkanGpuSurfaceMixin {
 	@Inject(method = "configure", at = @At("HEAD"), cancellable = true)
 	private void vectorius$configure(GpuSurface.Configuration config, CallbackInfo ci) {
 		destroySwapchain();
-		if (Vectorius.frames().configure(device, vectorius$window, config.width(), config.height(), config.presentMode() == GpuSurface.PresentMode.FIFO)) {
+		vectorius$vsync = config.presentMode() == GpuSurface.PresentMode.FIFO;
+		if (Vectorius.frames().configure(device, vectorius$window, config.width(), config.height(), vectorius$vsync)) {
 			swapchainWidth = config.width();
 			swapchainHeight = config.height();
 			swapchainSuboptimal = false;
@@ -96,7 +100,7 @@ abstract class VulkanGpuSurfaceMixin {
 		if (eatenException != null || swapchainOutOfDate) {
 			return;
 		}
-		FrameGeneration.Taken taken = Vectorius.frames().take(device, surface, swapchain, swapchainImages, swapchainImageFormat, swapchainWidth, swapchainHeight);
+		FrameGeneration.Taken taken = Vectorius.frames().take(device, surface, swapchain, swapchainImages, swapchainImageFormat, swapchainWidth, swapchainHeight, vectorius$vsync);
 		if (taken == FrameGeneration.Taken.OUTDATED) {
 			swapchainSuboptimal = true;
 			swapchainOutOfDate = true;

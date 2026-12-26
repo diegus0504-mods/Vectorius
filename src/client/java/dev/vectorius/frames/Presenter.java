@@ -65,7 +65,7 @@ final class Presenter implements Display {
 	private static final int UNFINISHED = -1;
 
 	/** What the window has now. */
-	record Surface(VulkanDevice device, long surface, long swapchain, long[] images, int format, int width, int height) {
+	record Surface(VulkanDevice device, long surface, long swapchain, long[] images, int format, int width, int height, boolean vsync, long refreshNanos) {
 	}
 
 	private record Image(long image, long memory) {
@@ -106,6 +106,8 @@ final class Presenter implements Display {
 	private final long[] presentable;
 	private final long pool;
 	private final VkCommandBuffer[] commands;
+	private final long[] commandCopy;
+	private final long[] slotCopy = new long[SLOTS];
 
 	private final Thread watcher = new Thread(() -> run(this::watch), "Vectorius finished frames");
 	private final Thread thread = new Thread(() -> run(this::showNext), "Vectorius frames");
@@ -164,6 +166,7 @@ final class Presenter implements Display {
 				.flags(VK10.VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT).queueFamilyIndex(queue.queueFamilyIndex()), null, made));
 			pool = made.get(0);
 			commands = new VkCommandBuffer[acquired.length];
+			commandCopy = new long[commands.length];
 			PointerBuffer buffers = stack.mallocPointer(commands.length);
 			check("vkAllocateCommandBuffers", VK10.vkAllocateCommandBuffers(device, VkCommandBufferAllocateInfo.calloc(stack).sType$Default()
 				.commandPool(pool).level(VK10.VK_COMMAND_BUFFER_LEVEL_PRIMARY).commandBufferCount(commands.length), buffers));
@@ -273,12 +276,18 @@ final class Presenter implements Display {
 	public void record(VulkanCommandEncoder encoder, @Nullable GpuTextureView middle, GpuTextureView real) {
 		next = null;
 		waitForRoom();
+		int index;
+		long pendingCopy;
 		synchronized (this) {
 			if (given - done >= SLOTS || !isRunning()) {
 				return;
 			}
+			index = (int) (given % SLOTS);
+			pendingCopy = slotCopy[index];
 		}
-		int index = (int) (given % SLOTS);
+		if (pendingCopy > 0) {
+			waitFor(copied, pendingCopy);
+		}
 		int width = Math.min(surface.width, real.getWidth(0));
 		int height = Math.min(surface.height, real.getHeight(0));
 		VkCommandBuffer buffer = encoder.allocateAndBeginTransientCommandBuffer();
@@ -298,7 +307,8 @@ final class Presenter implements Display {
 	/** The pictures of the game are upside down. */
 	private static void blit(VkCommandBuffer commands, MemoryStack parent, GpuTextureView from, Image to, int width, int height) {
 		try (MemoryStack stack = parent.push()) {
-			layout(commands, stack, to.image, VK10.VK_IMAGE_LAYOUT_UNDEFINED, VK10.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK10.VK_ACCESS_TRANSFER_WRITE_BIT);
+			layout(commands, stack, to.image, VK10.VK_IMAGE_LAYOUT_UNDEFINED, VK10.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+				VK10.VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK10.VK_PIPELINE_STAGE_TRANSFER_BIT, 0, VK10.VK_ACCESS_TRANSFER_WRITE_BIT);
 			VkImageBlit.Buffer region = VkImageBlit.calloc(1, stack);
 			region.srcSubresource().aspectMask(COLOR).layerCount(1);
 			region.dstSubresource().aspectMask(COLOR).layerCount(1);
@@ -308,16 +318,16 @@ final class Presenter implements Display {
 			VK10.vkCmdBlitImage(commands, ((VulkanGpuTexture) from.texture()).vkImage(), VK10.VK_IMAGE_LAYOUT_GENERAL,
 				to.image, VK10.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, region, VK10.VK_FILTER_NEAREST);
 			layout(commands, stack, to.image, VK10.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK10.VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-				VK10.VK_ACCESS_TRANSFER_WRITE_BIT, VK10.VK_ACCESS_TRANSFER_READ_BIT);
+				VK10.VK_PIPELINE_STAGE_TRANSFER_BIT, VK10.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, VK10.VK_ACCESS_TRANSFER_WRITE_BIT, 0);
 		}
 	}
 
-	private static void layout(VkCommandBuffer commands, MemoryStack stack, long image, int from, int to, int written, int used) {
+	private static void layout(VkCommandBuffer commands, MemoryStack stack, long image, int from, int to, int srcStage, int dstStage, int written, int used) {
 		VkImageMemoryBarrier.Buffer barrier = VkImageMemoryBarrier.calloc(1, stack).sType$Default().oldLayout(from).newLayout(to)
 			.srcAccessMask(written).dstAccessMask(used)
 			.srcQueueFamilyIndex(VK10.VK_QUEUE_FAMILY_IGNORED).dstQueueFamilyIndex(VK10.VK_QUEUE_FAMILY_IGNORED).image(image);
 		barrier.subresourceRange().aspectMask(COLOR).levelCount(1).layerCount(1);
-		VK10.vkCmdPipelineBarrier(commands, VK10.VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK10.VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, null, null, barrier);
+		VK10.vkCmdPipelineBarrier(commands, srcStage, dstStage, 0, null, null, barrier);
 	}
 
 	/** Once what {@link #record} left is on its way to the card. */
@@ -379,8 +389,9 @@ final class Presenter implements Display {
 	private void showNext() throws InterruptedException {
 		Ready next = take(waiting);
 		if (next != null) {
-			show(next.frame, next.time);
+			long lastCopy = show(next.frame, next.time);
 			synchronized (this) {
+				slotCopy[next.frame.slot] = lastCopy;
 				done++;
 				notifyAll();
 			}
@@ -405,24 +416,31 @@ final class Presenter implements Display {
 		}
 	}
 
-	private void show(Waiting frame, long ready) {
+	private long show(Waiting frame, long ready) {
 		long now = System.nanoTime();
 		long time = pacing.middle(ready, now);
 		hold = pacing.hold(hold, ready, now);
+		// Under VSync FIFO, the swapchain itself paces consecutive presents to each VBlank.
+		// Sleeping half an interval before vkQueuePresentKHR pushes presents past VBlank and drops 144 Hz to ~92 Hz.
+		boolean fifoPaced = surface.vsync && surface.refreshNanos > 0 && pacing.stepNanos() <= surface.refreshNanos * 1.15;
 		Slot slot = slots[frame.slot];
 		if (frame.hasMiddle) {
 			int image = copy(slot.middle, frame);
-			sleeper.until(time);
+			if (!fifoPaced) {
+				sleeper.until(time);
+			}
 			long shownAt = present(image, true, ready);
-			time = pacing.real(Math.max(time, shownAt));
+			time = fifoPaced ? shownAt + Math.round(surface.refreshNanos * 0.78) : pacing.real(Math.max(time, shownAt));
 		}
 		int image = copy(slot.real, frame);
 		sleeper.until(time);
 		long shownAt = present(image, false, ready);
-		pacing.shown(Math.max(time, shownAt));
+		pacing.shown(fifoPaced ? shownAt : Math.max(time, shownAt));
+		long lastCopy = copies;
 		acquire();
 		double late = (shownAt - ready) / 1e6;
 		delay += (late - delay) * 0.05;
+		return lastCopy;
 	}
 
 	/**
@@ -447,11 +465,14 @@ final class Presenter implements Display {
 		}
 	}
 
-	/** Puts it in an image of the screen, and comes back when it is there. */
+	/** Schedules the copy into an image of the screen without stalling the CPU on completion before present. */
 	private int copy(Image from, Waiting frame) {
 		acquire();
 		int image = held;
 		if (image == UNFINISHED) {
+			return UNFINISHED;
+		}
+		if (commandCopy[turn] > 0 && !waitFor(copied, commandCopy[turn])) {
 			return UNFINISHED;
 		}
 		VkCommandBuffer buffer = commands[turn];
@@ -459,18 +480,20 @@ final class Presenter implements Display {
 			long to = surface.images[image];
 			check("vkBeginCommandBuffer", VK10.vkBeginCommandBuffer(buffer, VkCommandBufferBeginInfo.calloc(stack).sType$Default()
 				.flags(VK10.VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)));
-			layout(buffer, stack, to, VK10.VK_IMAGE_LAYOUT_UNDEFINED, VK10.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK10.VK_ACCESS_TRANSFER_WRITE_BIT);
+			layout(buffer, stack, to, VK10.VK_IMAGE_LAYOUT_UNDEFINED, VK10.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+				VK10.VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK10.VK_PIPELINE_STAGE_TRANSFER_BIT, 0, VK10.VK_ACCESS_TRANSFER_WRITE_BIT);
 			VkImageCopy.Buffer region = VkImageCopy.calloc(1, stack);
 			region.srcSubresource().aspectMask(COLOR).layerCount(1);
 			region.dstSubresource().aspectMask(COLOR).layerCount(1);
 			region.extent().set(frame.width, frame.height, 1);
 			VK10.vkCmdCopyImage(buffer, from.image, VK10.VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to, VK10.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, region);
-			layout(buffer, stack, to, VK10.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, KHRSwapchain.VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK10.VK_ACCESS_TRANSFER_WRITE_BIT, 0);
+			layout(buffer, stack, to, VK10.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, KHRSwapchain.VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+				VK10.VK_PIPELINE_STAGE_TRANSFER_BIT, VK10.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, VK10.VK_ACCESS_TRANSFER_WRITE_BIT, 0);
 			check("vkEndCommandBuffer", VK10.vkEndCommandBuffer(buffer));
 			long value = ++copies;
 			submit(stack, buffer, value, presentable[image]);
+			commandCopy[turn] = value;
 			held = UNFINISHED;
-			waitFor(copied, value);
 			return image;
 		}
 	}

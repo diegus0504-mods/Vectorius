@@ -8,26 +8,34 @@
 
 package dev.vectorius.frames;
 
+import java.util.Arrays;
+
 /**
- * When to show each picture. The one in between goes as soon as the card is done with both, and the frame of the game half
- * of the usual time between frames later. Times are those of {@link System#nanoTime}.
+ * When to show each picture. Tracks the median-filtered interval between ready frames and paces generated and real
+ * pictures symmetrically without a fixed speed bias, trimming smoothly only when frames actually wait in line.
+ * Times are those of {@link System#nanoTime}.
  */
 final class Pacing {
 	/** A longer one is no pace but the game loading something. */
 	private static final double LONGEST = 100e6;
-	private static final double SMOOTH = 0.1;
-	/** A bit faster than the game, so that whatever a slow frame delays is made up for. */
-	private static final double HURRY = 0.96;
+	private static final double SMOOTH = 0.12;
+	private static final int WINDOW = 9;
+	/** Slight margin so random jitter does not accumulate delay without breaking cadence symmetry. */
+	private static final double HURRY = 0.982;
 
-	/** How much of the time a finished frame had to wait is taken off the next one. */
-	private static final double CATCH_UP = 0.2;
-	/** Waiting this long is no reason for anything: it is what the game is asked to leave. */
-	private static final double TOLERATED = 1e6;
+	/** How much of the time a finished frame had to wait is taken off the next interval. */
+	private static final double CATCH_UP = 0.25;
+	/** Waiting up to this fraction of a frame (or 0.8 ms) is tolerated as jitter margin. */
+	private static final double MAX_TOLERATED = 0.8e6;
 
-	/** Some, so that a frame a bit slower than the others is still there in time. */
+	/** Small buffer so a slightly slower frame still arrives in time under VSync/display cap. */
 	private static final double WAIT_WANTED = 0.7e6;
 	private static final double HOLD_SMOOTH = 0.05;
 
+	private final double[] recent = new double[WINDOW];
+	private final double[] scratch = new double[WINDOW];
+	private int count;
+	private int next;
 	private double interval;
 	/** The usual time between frames, whoever is to blame for it. */
 	private double pace;
@@ -47,16 +55,29 @@ final class Pacing {
 			interval = 0;
 			pace = 0;
 			lastShown = 0;
+			count = 0;
+			next = 0;
 		} else if (interval == 0) {
 			interval = since;
 			pace = since;
+			record(since);
 		} else {
 			// One that took long is no reason to hold back all that follow.
-			interval += (Math.min(since, interval * 2) - interval) * SMOOTH;
+			double clamped = Math.min(since, interval * 2);
+			record(clamped);
+			double target = median();
+			interval += (target - interval) * SMOOTH;
 			pace += (since - pace) * SMOOTH;
-			interval = Math.max(0, interval - Math.max(0, now - ready - TOLERATED) * CATCH_UP);
+			double tolerated = Math.min(MAX_TOLERATED, interval * 0.05);
+			double behind = Math.max(0, now - ready - tolerated);
+			if (behind > 0) {
+				interval = Math.max(0, interval - behind * CATCH_UP);
+			}
 		}
 		lastReady = ready;
+		if (lastShown == 0) {
+			return now;
+		}
 		return Math.max(now, lastShown + half());
 	}
 
@@ -80,7 +101,25 @@ final class Pacing {
 		lastShown = now;
 	}
 
+	long stepNanos() {
+		return half();
+	}
+
 	private long half() {
-		return (long) (interval * HURRY / 2);
+		return Math.round(interval * HURRY / 2.0);
+	}
+
+	private void record(double sample) {
+		recent[next] = sample;
+		next = (next + 1) % WINDOW;
+		if (count < WINDOW) {
+			count++;
+		}
+	}
+
+	private double median() {
+		System.arraycopy(recent, 0, scratch, 0, count);
+		Arrays.sort(scratch, 0, count);
+		return scratch[count / 2];
 	}
 }
