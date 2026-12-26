@@ -318,7 +318,7 @@ final class Presenter implements Display {
 			VK10.vkCmdBlitImage(commands, ((VulkanGpuTexture) from.texture()).vkImage(), VK10.VK_IMAGE_LAYOUT_GENERAL,
 				to.image, VK10.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, region, VK10.VK_FILTER_NEAREST);
 			layout(commands, stack, to.image, VK10.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK10.VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-				VK10.VK_PIPELINE_STAGE_TRANSFER_BIT, VK10.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, VK10.VK_ACCESS_TRANSFER_WRITE_BIT, 0);
+				VK10.VK_PIPELINE_STAGE_TRANSFER_BIT, VK10.VK_PIPELINE_STAGE_TRANSFER_BIT, VK10.VK_ACCESS_TRANSFER_WRITE_BIT, VK10.VK_ACCESS_TRANSFER_READ_BIT);
 		}
 	}
 
@@ -452,6 +452,10 @@ final class Presenter implements Display {
 			return;
 		}
 		turn = (turn + 1) % commands.length;
+		// Its semaphore may only be asked for again once the copy that waited for it is done.
+		if (commandCopy[turn] > 0 && !waitFor(copied, commandCopy[turn])) {
+			return;
+		}
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			IntBuffer index = stack.mallocInt(1);
 			while (!stopping) {
@@ -472,16 +476,14 @@ final class Presenter implements Display {
 		if (image == UNFINISHED) {
 			return UNFINISHED;
 		}
-		if (commandCopy[turn] > 0 && !waitFor(copied, commandCopy[turn])) {
-			return UNFINISHED;
-		}
 		VkCommandBuffer buffer = commands[turn];
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long to = surface.images[image];
 			check("vkBeginCommandBuffer", VK10.vkBeginCommandBuffer(buffer, VkCommandBufferBeginInfo.calloc(stack).sType$Default()
 				.flags(VK10.VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)));
+			// From the stage that waits for the image, or the card could change it while the screen still reads it.
 			layout(buffer, stack, to, VK10.VK_IMAGE_LAYOUT_UNDEFINED, VK10.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-				VK10.VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK10.VK_PIPELINE_STAGE_TRANSFER_BIT, 0, VK10.VK_ACCESS_TRANSFER_WRITE_BIT);
+				VK10.VK_PIPELINE_STAGE_TRANSFER_BIT, VK10.VK_PIPELINE_STAGE_TRANSFER_BIT, 0, VK10.VK_ACCESS_TRANSFER_WRITE_BIT);
 			VkImageCopy.Buffer region = VkImageCopy.calloc(1, stack);
 			region.srcSubresource().aspectMask(COLOR).layerCount(1);
 			region.dstSubresource().aspectMask(COLOR).layerCount(1);
