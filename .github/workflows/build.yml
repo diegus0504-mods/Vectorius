@@ -31,13 +31,14 @@ jobs:
           git clone -q --depth 1 --branch v1.4.309 https://github.com/KhronosGroup/Vulkan-Headers "%RUNNER_TEMP%\vulkan" || exit /b 1
           mkdir src\dlss\resources\vectorius\dlss
           call native\dlss\build.bat "%RUNNER_TEMP%\dlss" "%RUNNER_TEMP%\vulkan\include" src\dlss\resources\vectorius\dlss || exit /b 1
+          dir /b "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC"
           certutil -hashfile src\dlss\resources\vectorius\dlss\vectorius_dlss.dll SHA1
       - name: Jars
         shell: bash
         run: |
           ./gradlew --no-daemon --console=plain build
           mkdir jars && cp versions/*/build/libs/vectorius-*.jar jars/
-          unzip -l jars/vectorius-*mc26.4.jar | grep -q vectorius_dlss.dll
+          "$JAVA_HOME/bin/jar" tf jars/vectorius-*mc26.4.jar | grep vectorius_dlss.dll
           cd jars && sha256sum *.jar | tee SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:
