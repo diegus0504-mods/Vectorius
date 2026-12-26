@@ -10,16 +10,24 @@ package dev.vectorius.latency;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
-import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
+import com.mojang.renderpearl.backend.vulkan.VulkanQueue;
 import dev.vectorius.mixin.upscale.FrontendGpuDeviceAccessor;
 import dev.vectorius.upscale.VulkanScaler;
 import org.jspecify.annotations.Nullable;
+import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.EXTCalibratedTimestamps;
 import org.lwjgl.vulkan.VK10;
+import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCalibratedTimestampInfoEXT;
+import org.lwjgl.vulkan.VkCommandBuffer;
+import org.lwjgl.vulkan.VkCommandBufferAllocateInfo;
+import org.lwjgl.vulkan.VkCommandBufferBeginInfo;
+import org.lwjgl.vulkan.VkCommandPoolCreateInfo;
 import org.lwjgl.vulkan.VkDevice;
+import org.lwjgl.vulkan.VkQueryPoolCreateInfo;
+import org.lwjgl.vulkan.VkSubmitInfo;
 
 import java.nio.LongBuffer;
 import java.util.ArrayDeque;
@@ -132,22 +140,70 @@ final class FrameClock {
 	}
 
 	private static long compareDirect(VulkanDevice vulkan) {
-		VulkanCommandEncoder encoder = vulkan.createCommandEncoder();
-		// Drain pending work so the subsequent timestamp read completes in tens of microseconds.
-		encoder.getTimestampNow();
-		long best = Long.MAX_VALUE;
-		long result = Long.MIN_VALUE;
-		for (int i = 0; i < 3; i++) {
-			long before = System.nanoTime();
-			long gpu = encoder.getTimestampNow();
-			long after = System.nanoTime();
-			long took = after - before;
-			if (took < best) {
-				best = took;
-				result = before + took / 2 - nanoseconds(gpu);
+		VkDevice device = vulkan.vkDevice();
+		VulkanQueue queue = vulkan.graphicsQueue();
+		long queryPool = VK10.VK_NULL_HANDLE;
+		long commandPool = VK10.VK_NULL_HANDLE;
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			LongBuffer handle = stack.mallocLong(1);
+			if (VK10.vkCreateQueryPool(device, VkQueryPoolCreateInfo.calloc(stack).sType$Default()
+				.queryType(VK10.VK_QUERY_TYPE_TIMESTAMP).queryCount(1), null, handle) != VK10.VK_SUCCESS) {
+				return Long.MIN_VALUE;
+			}
+			queryPool = handle.get(0);
+			if (VK10.vkCreateCommandPool(device, VkCommandPoolCreateInfo.calloc(stack).sType$Default()
+				.queueFamilyIndex(queue.queueFamilyIndex()), null, handle) != VK10.VK_SUCCESS) {
+				return Long.MIN_VALUE;
+			}
+			commandPool = handle.get(0);
+			PointerBuffer cmdBufs = stack.mallocPointer(1);
+			if (VK10.vkAllocateCommandBuffers(device, VkCommandBufferAllocateInfo.calloc(stack).sType$Default()
+				.commandPool(commandPool).level(VK10.VK_COMMAND_BUFFER_LEVEL_PRIMARY).commandBufferCount(1), cmdBufs) != VK10.VK_SUCCESS) {
+				return Long.MIN_VALUE;
+			}
+			VkCommandBuffer cmd = new VkCommandBuffer(cmdBufs.get(0), device);
+			if (VK10.vkBeginCommandBuffer(cmd, VkCommandBufferBeginInfo.calloc(stack).sType$Default()
+				.flags(VK10.VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT)) != VK10.VK_SUCCESS) {
+				return Long.MIN_VALUE;
+			}
+			VK10.vkCmdWriteTimestamp(cmd, VK10.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, queryPool, 0);
+			if (VK10.vkEndCommandBuffer(cmd) != VK10.VK_SUCCESS) {
+				return Long.MIN_VALUE;
+			}
+			VkSubmitInfo submit = VkSubmitInfo.calloc(stack).sType$Default().pCommandBuffers(cmdBufs);
+			LongBuffer value = stack.mallocLong(1);
+			// Warm-up submit drains any pending work on the graphics queue.
+			VK12.vkResetQueryPool(device, queryPool, 0, 1);
+			if (VK10.vkQueueSubmit(queue.vkQueue(), submit, VK10.VK_NULL_HANDLE) != VK10.VK_SUCCESS
+				|| VK10.vkGetQueryPoolResults(device, queryPool, 0, 1, value, 0, VK10.VK_QUERY_RESULT_64_BIT | VK10.VK_QUERY_RESULT_WAIT_BIT) != VK10.VK_SUCCESS) {
+				return Long.MIN_VALUE;
+			}
+			long best = Long.MAX_VALUE;
+			long result = Long.MIN_VALUE;
+			for (int i = 0; i < 5; i++) {
+				VK12.vkResetQueryPool(device, queryPool, 0, 1);
+				long before = System.nanoTime();
+				int err = VK10.vkQueueSubmit(queue.vkQueue(), submit, VK10.VK_NULL_HANDLE);
+				if (err == VK10.VK_SUCCESS) {
+					err = VK10.vkGetQueryPoolResults(device, queryPool, 0, 1, value, 0, VK10.VK_QUERY_RESULT_64_BIT | VK10.VK_QUERY_RESULT_WAIT_BIT);
+				}
+				long after = System.nanoTime();
+				long took = after - before;
+				if (err == VK10.VK_SUCCESS && took < best) {
+					best = took;
+					result = before + took / 2 - nanoseconds(value.get(0));
+				}
+			}
+			return result;
+		} finally {
+			queue.waitIdle();
+			if (commandPool != VK10.VK_NULL_HANDLE) {
+				VK10.vkDestroyCommandPool(device, commandPool, null);
+			}
+			if (queryPool != VK10.VK_NULL_HANDLE) {
+				VK10.vkDestroyQueryPool(device, queryPool, null);
 			}
 		}
-		return result;
 	}
 
 	private static long compareClocks(VkDevice device) {
