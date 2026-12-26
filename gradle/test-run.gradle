@@ -117,7 +117,7 @@ ext.testArguments = { Closure vmArg, Closure programArg ->
 	if (providers.gradleProperty('night').present) vmArg '-Dvectorius.test.night=true'
 	// -Pshadows: con un shader, sombras que barren un suelo quieto.
 	if (providers.gradleProperty('shadows').present) vmArg '-Dvectorius.test.shadows=true'
-	// -Psharpness=0.5: con -Pupscale, la nitidez de todas.
+	// -Psharpness=0.5: con -Pupscale y -Pcompare, la nitidez de todas.
 	if (providers.gradleProperty('sharpness').present) vmArg "-Dvectorius.test.sharpness=${providers.gradleProperty('sharpness').get()}"
 	if (shader != null) vmArg '-Dvectorius.test.shader=true'
 	// -Ppacks=C:/ruta/a.zip,C:/ruta/b.zip pone paquetes de recursos; el ultimo tapa a los demas.

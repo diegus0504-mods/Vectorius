@@ -46,6 +46,7 @@ public final class QualityTest implements FabricClientGameTest {
 	private static final int HEIGHT = 1080;
 	private static final boolean SHADER = Boolean.getBoolean("vectorius.test.shader");
 	private static final Path OUT = Path.of("quality");
+	private static final float SHARPNESS = Float.parseFloat(System.getProperty("vectorius.test.sharpness", "" + UpscaleSettings.DEFAULT_SHARPNESS));
 	private static final Shot[] SHOTS = {Shot.STILL, Shot.MOVE, Shot.TURN, Shot.TILT, Shot.CROSS};
 	private static final int KEEP = 4;
 
@@ -140,11 +141,8 @@ public final class QualityTest implements FabricClientGameTest {
 			methods.put("own", Method.BUILT_IN);
 			methods.put("fsr1", Method.FSR1);
 			String only = System.getProperty("vectorius.test.ways", "all");
-			// A method, as in "fsr4", or only one of its qualities, as in "fsr4-quality".
-			String[] one = only.split("-", 2);
-			if (methods.containsKey(one[0])) {
-				methods.keySet().retainAll(List.of(one[0]));
-			}
+			// Methods, as in "fsr4", or only one of their qualities, as in "fsr4-quality,own-quality".
+			List<String> chosen = List.of(only.split(","));
 			if (only.equals("signs")) {
 				for (String name : List.of("fsr4", "fsr3", "xess", "own")) {
 					for (Upscaler.Fault fault : List.of(Upscaler.Fault.NONE, Upscaler.Fault.JITTER_X_REVERSED, Upscaler.Fault.JITTER_Y_REVERSED, Upscaler.Fault.NO_VECTORS)) {
@@ -201,10 +199,10 @@ public final class QualityTest implements FabricClientGameTest {
 			for (var method : methods.entrySet()) {
 				for (Quality quality : Quality.PRESETS) {
 					String name = method.getKey() + "-" + quality.name().toLowerCase(Locale.ROOT);
-					if (one.length == 2 && !name.equals(only)) {
+					if (!only.equals("all") && !chosen.contains(name) && !chosen.contains(method.getKey())) {
 						continue;
 					}
-					int hash = take(context, name, method.getValue(), quality, UpscaleSettings.DEFAULT_SHARPNESS, Upscaler.Fault.NONE);
+					int hash = take(context, name, method.getValue(), quality, SHARPNESS, Upscaler.Fault.NONE);
 					String same = seen.put(hash, name);
 					if (same != null) {
 						throw new AssertionError(name + " and " + same + " gave the very same picture: one of them did nothing");
