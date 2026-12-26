@@ -240,7 +240,7 @@ public final class Upscaler {
 			method.upscale(inputs);
 		}
 		if (sharpen) {
-			sharpening.sharpen(main.getColorTextureView(), settings.sharpness);
+			sharpening.sharpen(main.getColorTextureView(), settings.sharpness, method instanceof BuiltInUpscaler);
 		}
 		upscaleDepth(main);
 		timer.end();

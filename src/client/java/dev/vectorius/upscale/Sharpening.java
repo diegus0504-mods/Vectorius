@@ -41,12 +41,15 @@ final class Sharpening implements AutoCloseable {
 		return soft.view();
 	}
 
-	/** @param amount above 0 and up to 1 */
-	void sharpen(GpuTextureView output, float amount) {
+	/**
+	 * @param amount above 0 and up to 1
+	 * @param sharp the picture already is, and only wants much of this if asked for much
+	 */
+	void sharpen(GpuTextureView output, float amount, boolean sharp) {
 		uniforms.rotate();
 		GpuBuffer buffer = uniforms.currentBuffer();
 		try (GpuBufferSlice.MappedView view = buffer.map(false, true)) {
-			Std140Builder.intoBuffer(view.data()).putVec4((float) Math.pow(2, -WEAKEST * (1 - amount)), 0, 0, 0);
+			Std140Builder.intoBuffer(view.data()).putVec4((float) Math.pow(2, -WEAKEST * (1 - amount)) * (sharp ? amount * amount : 1), 0, 0, 0);
 		}
 		try (RenderPass drawing = pass.begin(output)) {
 			drawing.setUniform(UNIFORMS, buffer);
