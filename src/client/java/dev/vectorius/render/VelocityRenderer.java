@@ -67,6 +67,7 @@ public final class VelocityRenderer {
 	private GpuTextureView currentWeatherView;
 	private GpuTextureView previousWeatherView;
 	private final Target noMotion = new Target("Vectorius no shader motion");
+	private final Target handPassDepth = new Target("Vectorius hand pass depth");
 	private final Target objectPassDepth = new Target("Vectorius object pass depth");
 
 	private final FullscreenPass cameraPass = new FullscreenPass("camera_velocity", GpuFormat.RG16_FLOAT, false,
@@ -339,7 +340,7 @@ public final class VelocityRenderer {
 			}
 		}
 		if (drawnHand != null) {
-			drawHand(objectPass, target, depth, drawnHand, main);
+			drawHand(objectPass, target, depth, drawnHand, main, objectPassDepth);
 		}
 	}
 
@@ -422,16 +423,21 @@ public final class VelocityRenderer {
 		// The upscaler is done by now, and the hand is drawn on top of its picture.
 		boolean onTop = Vectorius.upscaler().isDrawing();
 		Target motion = Vectorius.frames().handMotion();
+		// With generation, sharing depth between two sizes would recreate both textures every frame.
+		boolean separate = onTop && !handCaptured && (main.width != velocity.view().getWidth(0) || main.height != velocity.view().getHeight(0));
+		if (!separate || motion == null && !Vectorius.frames().isRunning()) {
+			handPassDepth.close();
+		}
 		boolean needed = !onTop || motion != null;
 		if (!handCaptured && needed) {
 			hand.set(handProjection).mul(camera.viewRotationMatrix);
 			HandPass drawn = prepareHand(main, onTop ? Jitter.NONE : Vectorius.upscaler().jitter(), onTop ? Jitter.NONE : Vectorius.upscaler().previousJitter());
 			if (drawn != null && motion != null) {
-				drawHand(handMotionPass, motion, depth, drawn, main);
+				drawHand(handMotionPass, motion, depth, drawn, main, separate ? handPassDepth : objectPassDepth);
 				Vectorius.frames().handDrawn();
 			}
 			if (drawn != null && !onTop) {
-				drawHand(objectPass, velocity, depth, drawn, main);
+				drawHand(objectPass, velocity, depth, drawn, main, objectPassDepth);
 				hideReactive(depth, drawn);
 				if (probes != null) {
 					probes.hand.run(drawn.uniforms, velocity.view(), depth, depth, null, handQuads, null, null, main);
@@ -470,9 +476,9 @@ public final class VelocityRenderer {
 			newHandUniforms.upload(new Matrix4f(), hand, hand, true, main.width, main.height, FrameUniforms.WEATHER_EXACT, projection, jitter, before));
 	}
 
-	private void drawHand(MovedQuadsPass how, Target target, GpuTextureView depth, HandPass drawn, RenderTarget main) {
-		objectPassDepth.ensure(GpuFormat.D32_FLOAT, main.width, main.height);
-		try (RenderPass pass = how.begin(target.view(), objectPassDepth.view())) {
+	private void drawHand(MovedQuadsPass how, Target target, GpuTextureView depth, HandPass drawn, RenderTarget main, Target scratch) {
+		scratch.ensure(GpuFormat.D32_FLOAT, main.width, main.height);
+		try (RenderPass pass = how.begin(target.view(), scratch.view())) {
 			pass.setUniform("DepthSampler", depth, nearest());
 			if (!handQuads.isEmpty()) {
 				pass.setUniform(FrameUniforms.NAME, drawn.uniforms);
@@ -583,7 +589,7 @@ public final class VelocityRenderer {
 	/** The game ends. */
 	public void close() {
 		historyValid = false;
-		for (Target target : new Target[] {surface, behind, velocity, opaqueDepth, previousColor, reactive, changed, weatherOpacity, previousWeather, noMotion, objectPassDepth}) {
+		for (Target target : new Target[] {surface, behind, velocity, opaqueDepth, previousColor, reactive, changed, weatherOpacity, previousWeather, noMotion, objectPassDepth, handPassDepth}) {
 			target.close();
 		}
 		movedQuads.close();
