@@ -38,7 +38,8 @@ public final class PerformanceTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext context) {
 		LOG.info("RESULT backend: {}", context.<String, RuntimeException>computeOnClient(mc -> RenderSystem.getDevice().getDeviceInfo().backendName()));
-		context.getInput().resizeWindow(1920, 1080);
+		String[] size = System.getProperty("vectorius.test.size", "1920x1080").split("x");
+		context.getInput().resizeWindow(Integer.parseInt(size[0]), Integer.parseInt(size[1]));
 		context.runOnClient(mc -> {
 			mc.options.enableVsync().set(false);
 			mc.options.framerateLimit().set(260);
@@ -151,10 +152,15 @@ public final class PerformanceTest implements FabricClientGameTest {
 		}
 		for (Mode mode : Mode.values()) {
 			FrameTimer.Bucket bucket = buckets.get(mode);
-			LOG.info(String.format(Locale.ROOT, "RESULT %s | %-6s render cpu %.2f ms (p95 %.2f), frame %.2f ms, passes cpu %.3f gpu %.3f ms, garbage %.0f KB, %d frames",
-				name, mode, percentile(bucket.renderMs, 0.5), percentile(bucket.renderMs, 0.95), percentile(bucket.frameMs, 0.5),
+			LOG.info(String.format(Locale.ROOT, "RESULT %s | %-6s render cpu %.2f ms (p95 %.2f, p99 %.2f), frame %.2f ms (slowest 1%% %.2f), passes cpu %.3f gpu %.3f ms, garbage %.0f KB, %d frames",
+				name, mode, percentile(bucket.renderMs, 0.5), percentile(bucket.renderMs, 0.95), percentile(bucket.renderMs, 0.99),
+				percentile(bucket.frameMs, 0.5), slowestPercent(bucket.frameMs),
 				percentile(bucket.passCpuMs, 0.5), percentile(bucket.passGpuMs, 0.5), percentile(bucket.allocatedKb, 0.5), bucket.renderMs.size()));
 		}
+	}
+
+	private static double slowestPercent(List<Double> times) {
+		return times.stream().mapToDouble(Double::doubleValue).sorted().skip(times.size() * 99L / 100).average().orElse(0);
 	}
 
 	private static void animate(ClientGameTestContext context, TestSingleplayerContext world, int tick, int particles) {
