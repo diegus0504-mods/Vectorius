@@ -47,6 +47,8 @@ public final class CloudSheet {
 	/** x: one over the height above the camera, yz: wind in blocks per second, over the same height. */
 	private final Vector3d state = new Vector3d();
 	private final Matrix3d certainty = new Matrix3d().zero();
+	/** Scratch space for the visible tiles, reused by successive readbacks. */
+	private final double[][] fits = new double[TILES_X * TILES_Y][12];
 	private double cameraY;
 
 	public void reset() {
@@ -117,13 +119,12 @@ public final class CloudSheet {
 	public void learn(Frame frame, float[] sums) {
 		int tiles = TILES_X * TILES_Y;
 		// Per tile: the fit without its average, and how the position there answers to each of the three numbers.
-		double[][] fits = new double[tiles][];
 		Vector3d drift = drift(frame.guess, frame.moved, frame.seconds);
 		double[] here = new double[2];
 		double[] there = new double[2];
 		int used = 0;
 		for (int i = 0; i < tiles; i++) {
-			int at = i / TILES_X * TILES_X * 12 + i % TILES_X * 12;
+			int at = i * 12;
 			double samples = sums[at + 3];
 			if (samples < ENOUGH_SAMPLES) {
 				continue;
@@ -135,7 +136,7 @@ public final class CloudSheet {
 			if (direction.y < 0.02 || !project(frame, direction, drift, here)) {
 				continue;
 			}
-			double[] fit = new double[12];
+			double[] fit = fits[used];
 			double meanX = sums[at + 8] / samples;
 			double meanY = sums[at + 9] / samples;
 			double meanT = sums[at + 10] / samples;
@@ -166,7 +167,7 @@ public final class CloudSheet {
 				fit[row + 1] = -dx * frame.seconds;
 				fit[row + 2] = -dz * frame.seconds;
 			}
-			fits[used++] = fit;
+			used++;
 		}
 		certainty.scale(MEMORY);
 		if (used < 8) {

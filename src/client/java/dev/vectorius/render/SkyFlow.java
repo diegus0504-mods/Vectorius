@@ -66,6 +66,7 @@ final class SkyFlow implements AutoCloseable {
 	private final Target sums = new Target("Vectorius sky flow");
 	private final Deque<GpuBuffer> free = new ArrayDeque<>();
 	private final CloudSheet sheet = new CloudSheet();
+	private final float[] data = new float[WIDTH * HEIGHT * 4];
 	private final Memory[] memories = new Memory[REMEMBERED + 1];
 	private int newest;
 	private int buffers;
@@ -156,7 +157,6 @@ final class SkyFlow implements AutoCloseable {
 			GpuBuffer waiting = target;
 			CloudSheet.Frame frame = new CloudSheet.Frame(guess, steps, seconds, current.y(), toDirection, toOld, width, height);
 			Readback.copy(RenderSystem.getDevice().createCommandEncoder(), sums.texture(), waiting, () -> {
-				float[] data = new float[WIDTH * HEIGHT * 4];
 				try (GpuBufferSlice.MappedView view = waiting.map(true, false)) {
 					view.data().order(ByteOrder.nativeOrder()).asFloatBuffer().get(data);
 				}
